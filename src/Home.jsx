@@ -79,14 +79,14 @@ export default function Home() {
         @media (max-width: 520px) {
           /* Phones: name and Play on one line; the description and any ✓ Done / 🔥 streak under them. */
           .game-row {
-            display: grid !important; padding: 14px 16px !important; gap: 4px 12px !important;
-            grid-template-columns: 32px minmax(0, 1fr) auto;
+            display: grid !important; padding: 9px 16px !important; gap: 3px 12px !important;
+            grid-template-columns: 28px minmax(0, 1fr) auto;
             grid-template-areas: 'icon name cta' 'icon desc status';
             align-items: center;
           }
           .game-icon { grid-area: icon; align-self: start; }
-          .game-icon-tile { width: 32px !important; height: 32px !important; border-radius: 9px !important; }
-          .game-icon-tile svg { width: 19px; height: 19px; }
+          .game-icon-tile { width: 28px !important; height: 28px !important; border-radius: 8px !important; }
+          .game-icon-tile svg { width: 16px; height: 16px; }
           .game-name { grid-area: name; width: auto !important; }
           .game-desc { grid-area: desc; font-size: 12px !important; line-height: 1.45 !important; }
           .game-status { grid-area: status; align-self: start; min-width: 0 !important; }
@@ -214,12 +214,12 @@ function GameRow({ game: g, isLast, delayMs, result, streak = 0 }) {
         background: 'var(--surface)',
         borderLeft: `4px solid ${g.color}`,
         borderBottom: isLast ? 'none' : '1px solid var(--border)',
-        padding: '18px 24px',
-        gap: 20,
+        padding: '11px 24px',
+        gap: 18,
         animation: `fadeIn 0.4s ${delayMs}ms both ease`,
       }}
     >
-      <div className="game-icon"><GameIcon game={g} /></div>
+      <div className="game-icon"><GameIcon game={g} size={34} /></div>
 
       {/* Name + badge */}
       <div className="game-name" style={{ width: 148, flexShrink: 0 }}>
@@ -229,7 +229,7 @@ function GameRow({ game: g, isLast, delayMs, result, streak = 0 }) {
           color: 'var(--ink)', lineHeight: 1,
         }}>{g.title}</div>
         <div className="game-badge" style={{
-          marginTop: 6,
+          marginTop: 4,
           display: 'inline-block',
           background: `${g.color}18`,
           border: `1px solid ${g.color}40`,
@@ -242,7 +242,7 @@ function GameRow({ game: g, isLast, delayMs, result, streak = 0 }) {
       {/* Description */}
       <div className="game-desc" style={{
         flex: 1,
-        fontSize: 13, color: 'var(--muted)', lineHeight: 1.55,
+        fontSize: 13, color: 'var(--muted)', lineHeight: 1.45,
       }}>{g.description}</div>
 
       {/* Status + streak — only rendered when there's something to show */}
