@@ -34,6 +34,7 @@ coverage
 # .claude/launch.json stays tracked)
 .claude/worktrees/
 .claude/rules/
+.claude/previews/
 .mcp.json
 .playwright-mcp/
 
