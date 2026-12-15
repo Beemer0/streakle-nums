@@ -229,11 +229,17 @@ puzzles every day; signed-in players build streaks.
   new answers (`added`; a name already listed throws); they count on every
   board at once but change generation only from `from`. Tagging rules: a
   team needs a regular-season game (playoff-only stints are removed); a title
-  counts for anyone on that season's roster, injured reserve included. Then run
+  counts for anyone on that season's roster, injured reserve included. A team
+  pair no well-known player fits can't be fixed by data: Gridiron stops
+  dealing those (`UNDEALT_PAIRS` in `gridiron/puzzle.js`, CHI × CLE and
+  DAL × KC from 2026-12-19, F293). Like a batch, a new pair needs a date no
+  time zone has reached (2+ days after the push), and a shipped pair is never
+  removed or re-dated. Then run
   `node scripts/check-faceoff.mjs [Faceoff|Gridiron|Knockout]` — it imports the
   real modules (nothing to keep in sync) and fails on any fallback grid,
-  unsolvable board, repeat within 365 days from the cutover (2025–2030), or a
-  cold first board slower than 300 ms; then update the post-cutover pins.
+  unsolvable board, repeat within 365 days from the cutover (2025–2030), a
+  stopped pair dealt, or a cold first board slower than 300 ms; then update
+  the post-cutover pins.
   Any cutover/era date must be one no time zone has reached when it deploys.
 - Phone layout: every game's controls must be on screen on load at 375x548
   (iPhone SE in Safari) and nothing may clip or scroll sideways at 320px;
@@ -277,9 +283,10 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Grid answers: after the 2026-12-19 batches, Gridiron's CHI × CLE and
-    DAL × KC still have only fame-42 answers (7 days in 2027; no famous
-    player fits); an accept rule could stop dealing them (F293).
+  - Grid answers (F293, after the 2026-12-19 batches): Gridiron pairs still
+    dealt with a best answer of 45–50 lack famous fits the bank misses — Jim
+    McMahon (ARI × GB), Brian Griese (CHI × TB), Jimmy Smith (DAL × JAX),
+    Chandler Jones (ARI × NE), Carson Wentz (IND × WAS). A new batch.
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched

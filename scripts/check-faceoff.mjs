@@ -9,6 +9,8 @@
 //   process (the no-repeat schedule replays every day from the cutover), takes
 //   under COLD_LIMIT_MS — when it doesn't, snapshot the served history.
 // - no answer is listed twice.
+// - a game that stops dealing some header pairs (UNDEALT_PAIRS, each from its
+//   date) never puts one in a row and the other in a column again.
 // Run: node scripts/check-faceoff.mjs [Faceoff|Gridiron|Knockout] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--no-timing]
 import { execFileSync } from 'node:child_process'
 import { GRID_CUTOVER, canFillBoard, gridKey } from '../src/grid/engine.js'
@@ -49,7 +51,11 @@ for (let d = new Date(`${FROM}T12:00:00`); d <= new Date(`${TO}T12:00:00`); d.se
 }
 const fallbackKey = JSON.stringify(puzzle.FALLBACK_PUZZLE)
 
-let fallbacks = 0, unsolvable = 0, repeats = 0
+const undealtPairs = puzzle.UNDEALT_PAIRS ?? []
+const dealsPair = (grid, { teams: [a, b] }) =>
+  (grid.rows.includes(a) && grid.cols.includes(b)) || (grid.rows.includes(b) && grid.cols.includes(a))
+
+let fallbacks = 0, unsolvable = 0, repeats = 0, undealt = 0
 const lastSeen = new Map() // grid key -> last date it was served
 let minGap = Infinity
 for (const ds of days) {
@@ -67,6 +73,10 @@ for (const ds of days) {
     if (gap <= REPEAT_WINDOW) { repeats++; console.log(`${ds}: REPEATS ${prev} (${gap} days)`) }
   }
   lastSeen.set(key, ds)
+  for (const pair of undealtPairs.filter(p => ds >= p.from && dealsPair(grid, p))) {
+    undealt++
+    console.log(`${ds}: DEALS ${pair.teams.join(' x ')}, a pair stopped from ${pair.from}`)
+  }
 }
 // The hardcoded fallback grid must itself be solvable.
 const fb = puzzle.FALLBACK_PUZZLE
@@ -86,4 +96,5 @@ const coldMs = Number(execFileSync(process.execPath, ['--input-type=module', '-e
 const slow = TIMING && coldMs > COLD_LIMIT_MS ? 1 : 0
 console.log(`cold first board for ${TO}: ${coldMs} ms (limit ${COLD_LIMIT_MS}${TIMING ? '' : ', not gated: --no-timing'})${slow ? ' — TOO SLOW' : ''}`)
 console.log(`duplicate answers: ${dupes.length}`)
-process.exit(fallbacks + unsolvable + repeats + slow + dupes.length > 0 ? 1 : 0)
+if (undealtPairs.length) console.log(`stopped pairs dealt on or after their date: ${undealt}`)
+process.exit(fallbacks + unsolvable + repeats + slow + dupes.length + undealt > 0 ? 1 : 0)

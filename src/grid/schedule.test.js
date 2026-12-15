@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto'
 import { addDays, dateDay } from '../dateMath.js'
 import { GRID_CUTOVER, gridKey } from './engine.js'
 import { getDailyPuzzle as faceoff, PLAYERS as NHL, fitsOn as nhlFitsOn } from '../faceoff/puzzle.js'
-import { getDailyPuzzle as gridiron, PLAYERS as NFL, fitsOn as nflFitsOn } from '../gridiron/puzzle.js'
+import {
+  getDailyPuzzle as gridiron, PLAYERS as NFL, fitsOn as nflFitsOn, UNDEALT_PAIRS,
+} from '../gridiron/puzzle.js'
 import { getDailyPuzzle as knockout, FIGHTERS as MMA, fitsOn as mmaFitsOn } from '../knockout/puzzle.js'
 
 const GAMES = { faceoff, gridiron, knockout }
@@ -92,6 +94,29 @@ describe('grids from the cutover', () => {
       }
     })
   }
+})
+
+// A team pair dealt as a cell: one team in a row, the other in a column.
+const dealsPair = ({ rows, cols }, [a, b]) =>
+  (rows.includes(a) && cols.includes(b)) || (rows.includes(b) && cols.includes(a))
+
+describe('team pairs Gridiron stops dealing', () => {
+  it('stops CHI x CLE and DAL x KC with the second batch', () => {
+    expect(UNDEALT_PAIRS).toEqual([
+      { teams: ['CHI', 'CLE'], from: BATCH_2 },
+      { teams: ['DAL', 'KC'], from: BATCH_2 },
+    ])
+  })
+
+  it('deals none of them from its date through 2027', () => {
+    const dealt = []
+    for (const { teams, from } of UNDEALT_PAIRS) {
+      for (let d = from; d <= '2027-12-31'; d = addDays(d, 1)) {
+        if (dealsPair(gridiron(d), teams)) dealt.push(`${d} ${teams.join(' x ')}`)
+      }
+    }
+    expect(dealt).toEqual([])
+  })
 })
 
 describe('answer checking', () => {
