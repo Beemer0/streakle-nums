@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useId } from "react";
 import Archive from './Archive'
 import GameShell from "./GameShell";
+import DateLine from "./DateLine";
 import ResultCard from './ResultCard';
 import { saveResult } from './saveResult';
 import { useStreak } from './useStreak';
@@ -137,13 +138,13 @@ export default function GridironGame() {
   )
 
   return (
-    <GameShell game="gridiron" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)}>
+    <GameShell game="gridiron" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)}>
       <style>{css}</style>
 
 
 
       {/* Keyed by date: picking a puzzle in the Archive starts a fresh board. */}
-      <GridironBoard key={boardKey} seedDate={seedDate} isToday={isToday} streak={streak} />
+      <GridironBoard key={boardKey} seedDate={seedDate} isToday={isToday} />
 
 
       {showArchive && (
@@ -158,7 +159,7 @@ export default function GridironGame() {
 }
 
 // isToday: the live board, not an Archive replay (replays never save).
-function GridironBoard({ seedDate, isToday, streak }) {
+function GridironBoard({ seedDate, isToday }) {
   const puzzle = useMemo(() => getDailyPuzzle(seedDate), [seedDate])
   // Today's board resumes from its checkpoint (an ended one stays ended, with
   // no confetti or reveal); replays always start fresh.
@@ -414,12 +415,6 @@ function GridironBoard({ seedDate, isToday, streak }) {
           {won?'Complete!':gameOver?'Game over':`${guessesLeft} guess${guessesLeft!==1?'es':''} left`}
         </div>
       </div>
-
-      {streak > 0 && (
-        <div style={{fontSize:13, color:'var(--gold)', fontWeight:600, marginBottom:8}}>
-          🔥 {streak} day streak
-        </div>
-      )}
 
       {/* Grid: centred by its own auto margins, which (unlike centring the
           scroller's content) let a grid too wide for the screen overflow to

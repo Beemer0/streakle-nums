@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useAuth } from './AuthContext'
 import { supabase } from './supabase'
 import { useDialogFocus } from './useDialogFocus'
-import { calcStreak } from './streak'
+import { streakStatus } from './streak'
 import { GAME_BY_KEY } from './games'
 import GameIcon from './GameIcon'
 import './Archive.css'
@@ -93,8 +93,13 @@ const LockIcon  = ({ size = 13 }) => (
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function Archive({ game, onSelectDate, onClose }) {
   const { user } = useAuth()
-  const [results,  setResults]  = useState({})
-  const [loading,  setLoading]  = useState(true)
+  const userId = user?.id ?? null
+  // The last read of this player's results for this game: { results } (date →
+  // completed), or { failed } (which read failed, counting from 1) with
+  // `retrying` while Retry's read runs. Only shown for the player and game it
+  // was read for.
+  const [read,     setRead]     = useState(null)
+  const [attempt,  setAttempt]  = useState(0)
   const [selected, setSelected] = useState(null)
 
   const info      = GAME_BY_KEY[game]
@@ -110,23 +115,38 @@ export default function Archive({ game, onSelectDate, onClose }) {
 
   // ── Fetch results ────────────────────────────────────────────────────────
   useEffect(() => {
-    async function fetchResults() {
-      if (!user) { setLoading(false); return }
-      const { data, error } = await supabase
-        .from('game_results')
-        .select('puzzle_date, completed')
-        .eq('user_id', user.id)
-        .eq('game', game)
-      if (data) {
+    if (!userId) return
+    let live = true
+    supabase
+      .from('game_results')
+      .select('puzzle_date, completed')
+      .eq('user_id', userId)
+      .eq('game', game)
+      .then(({ data, error }) => {
+        if (error) throw error
         const map = {}
         data.forEach(r => { map[r.puzzle_date] = r.completed })
-        setResults(map)
-      }
-      if (error) console.error('Archive error:', error)
-      setLoading(false)
-    }
-    fetchResults()
-  }, [game, user])
+        if (live) setRead({ userId, game, results: map })
+      })
+      .catch(error => {
+        console.error('Archive error:', error)
+        if (live) setRead({ userId, game, failed: attempt + 1, retrying: false })
+      })
+    return () => { live = false }
+  }, [game, userId, attempt])
+
+  const current = userId && read?.userId === userId && read.game === game ? read : null
+  const loading = !!userId && !current
+  const failed  = !!current?.failed
+  const results = current?.results ?? {}
+
+  // Retry keeps its button (and focus) while the read runs: the error stays up
+  // until the calendar can replace it.
+  function retry() {
+    if (current?.retrying) return
+    setRead({ ...current, retrying: true })
+    setAttempt(a => a + 1)
+  }
 
   // ── Escape to close ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -147,6 +167,14 @@ export default function Archive({ game, onSelectDate, onClose }) {
     monthBarRef.current?.querySelector('button:not(:disabled)')?.focus()
   }, [viewYear, viewMonth])
 
+  // A Retry that worked takes its button (and focus) away with the error:
+  // hand focus to today on the calendar that replaced it, or a month arrow.
+  useEffect(() => {
+    if (panelRef.current?.contains(document.activeElement)) return
+    const today = panelRef.current?.querySelector('.ar-day[aria-current="date"]:not(:disabled)')
+    ;(today ?? monthBarRef.current?.querySelector('button:not(:disabled)'))?.focus()
+  }, [failed])
+
   // ── Month navigation ─────────────────────────────────────────────────────
   const canGoBack    = !(viewYear === launch.getFullYear() && viewMonth === launch.getMonth())
   const canGoForward = !(viewYear === today.getFullYear()  && viewMonth === today.getMonth())
@@ -166,7 +194,8 @@ export default function Archive({ game, onSelectDate, onClose }) {
   const calDays   = getCalendarDays(viewYear, viewMonth)
   const available = calDays.filter(Boolean).filter(d => isAvailable(d, launchStr))
   const completed = available.filter(d => results[d] === true)
-  const streak    = user ? calcStreak(Object.keys(results).filter(d => results[d] === true)) : 0
+  const { streak, atRisk } = streakStatus(
+    Object.entries(results).map(([puzzle_date, done]) => ({ puzzle_date, completed: done })), todayStr)
 
   // ── Select handler ───────────────────────────────────────────────────────
   function handleSelect(dateStr) {
@@ -200,17 +229,20 @@ export default function Archive({ game, onSelectDate, onClose }) {
           </button>
         </div>
 
-        {/* ── Streak + Stats (logged in) ── */}
-        {user && (
+        {/* ── Streak + Stats (logged in, once their results are in) ── */}
+        {current?.results && (
           <div className="ar-stats">
             <div className="ar-stats-row">
               <div className="ar-streak">
-                <span className="ar-fire" aria-hidden="true">🔥</span>
+                <span className={atRisk ? 'ar-fire is-at-risk' : 'ar-fire'} aria-hidden="true">🔥</span>
                 <span className="ar-streak-num">{streak}</span>
                 <span>day streak</span>
               </div>
               <div className="ar-count"><b>{completed.length}</b> / {available.length} this month</div>
             </div>
+            {atRisk && (
+              <div className="ar-risk"><span aria-hidden="true">⏳</span> Play today to keep it</div>
+            )}
             <div className="ar-bar">
               <div className="ar-bar-fill" style={{ width: `${progress}%` }} />
             </div>
@@ -245,6 +277,15 @@ export default function Archive({ game, onSelectDate, onClose }) {
 
           {loading ? (
             <div className="ar-loading">Loading…</div>
+          ) : failed ? (
+            <div className="ar-error">
+              {/* Keyed by the read that failed: a failed retry gets a fresh
+                  alert, so it is announced too. */}
+              <p key={current.failed} role="alert">Couldn't load your results</p>
+              <button type="button" className="ar-retry" onClick={retry} aria-disabled={current.retrying}>
+                {current.retrying ? 'Retrying…' : 'Retry'}
+              </button>
+            </div>
           ) : (
             <div className="ar-days">
               {calDays.map((dateStr, i) => {

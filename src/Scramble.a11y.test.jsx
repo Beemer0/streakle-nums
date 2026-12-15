@@ -387,28 +387,26 @@ describe('the board for screen readers', () => {
 })
 
 // On a phone the CSS sizes the cells from the visible height too, using the
-// board's shape and whether the streak line takes a row of its own (layout
-// itself is checked in a real browser; happy-dom has none).
+// board's shape (layout itself is checked in a real browser; happy-dom has
+// none). The streak arrives after the board, so it sits on the date line,
+// where it costs the board no height (DateLine).
 describe('fitting the board on a phone', () => {
   const board = () => host.querySelector('.sc-board')
+  const dateLine = () => host.querySelector('.gs-date')
 
-  it('the board carries its rows and columns, and reserves no streak row without a streak', async () => {
+  it('the board carries its rows and columns', async () => {
     await mount()
     expect(board().style.getPropertyValue('--sc-rows')).toBe(String(PZ.rows))
     expect(board().style.getPropertyValue('--sc-cols')).toBe(String(PZ.cols))
-    expect(board().style.getPropertyValue('--sc-streak-h')).toBe('0px')
-    expect(host.querySelector('.sc-streak')).toBeNull()
+    expect(dateLine().textContent).not.toContain('streak')
   })
 
-  it('a streak reserves its row, and still reads in full where a short phone shows only the number', async () => {
+  it('a streak shares the date line, leaving the chips and the timer their row', async () => {
     streakNow.days = 12
     await mount()
-    expect(board().style.getPropertyValue('--sc-streak-h')).toBe('26px')
-    const streak = host.querySelector('.sc-streak')
-    expect(readable(streak)).toBe('🔥 12 day streak')
-    // It sits with the chips and the timer, ahead of them, as before.
-    const status = streak.parentElement
-    expect(status.firstElementChild).toBe(streak)
+    expect(readable(dateLine()).replace(/\s+/g, ' ').trim()).toBe('October 21, 2026, 12 day streak')
+    const status = host.querySelector('.sc-status')
+    expect(status.textContent).not.toContain('streak')
     expect(status.querySelector('[role="img"]').getAttribute('aria-label')).toBe(`0 of ${BOARD_WORDS} words found; still to find: ${CHIP_ORDER.map(i => PZ.words[i].length).join(', ')} letters`)
     expect(status.querySelector('[role="timer"]').getAttribute('aria-label')).toBe('Time 0:00')
   })

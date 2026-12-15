@@ -2,26 +2,24 @@ import { useState, useEffect } from 'react'
 import { useAuth } from './AuthContext'
 import { getSupabase } from './supabaseLoader'
 import UserMenu from './UserMenu'
-import { calcStreak } from './streak'
+import { streakStatus, RESULT_SAVED } from './streak'
 import { useSeo, PAGE_SEO } from './seo'
 import { GAMES, GROUPS } from './games'
 import GameIcon from './GameIcon'
 
-function calcStreaks(allResults) {
+// Each game's { streak, atRisk } on `today`, from the player's results.
+function streaksByGame(results, today) {
   const byGame = {}
-  allResults.forEach(r => {
+  results.forEach(r => {
     if (!byGame[r.game]) byGame[r.game] = []
-    byGame[r.game].push(r.puzzle_date)
+    byGame[r.game].push(r)
   })
-  const streaks = {}
-  Object.entries(byGame).forEach(([game, dates]) => {
-    streaks[game] = calcStreak(dates)
-  })
-  return streaks
+  return Object.fromEntries(Object.entries(byGame).map(([game, rows]) => [game, streakStatus(rows, today)]))
 }
 
 export default function Home() {
   const { user } = useAuth()
+  const userId = user?.id ?? null
   const [todayResults, setTodayResults] = useState({})
   const [streaks, setStreaks] = useState({})
   // Whose results todayResults/streaks hold: they only show for that player,
@@ -30,28 +28,45 @@ export default function Home() {
 
   useSeo(PAGE_SEO.home)
 
-  const hasResults = !!user && resultsFor === user.id
+  const hasResults = !!userId && resultsFor === userId
   const doneToday = GAMES.filter(g => todayResults[g.key] === true).length
 
+  // Read once per player (a refreshed session is a new user object, not a new
+  // player), and again whenever a result of theirs reaches the database: after
+  // sign-in, AuthProvider sends what they won as a guest, and that write can
+  // land after this read. Only the newest read's answer is shown.
   useEffect(() => {
-    if (!user) return
-    const today = new Date().toLocaleDateString('en-CA')
-    getSupabase()
-      .then(supabase => supabase
-        .from('game_results')
-        .select('game, puzzle_date, completed')
-        .eq('user_id', user.id))
-      .then(({ data }) => {
-        if (!data) return
+    if (!userId) return
+    let live = true
+    let latest = 0
+    const load = async () => {
+      const ticket = ++latest
+      const today = new Date().toLocaleDateString('en-CA')
+      try {
+        const supabase = await getSupabase()
+        const { data, error } = await supabase
+          .from('game_results')
+          .select('game, puzzle_date, completed')
+          .eq('user_id', userId)
+        if (error) throw error
+        if (!live || ticket !== latest) return
         const map = {}
         data.forEach(r => { if (r.puzzle_date === today) map[r.game] = r.completed })
         setTodayResults(map)
-        const completed = data.filter(r => r.completed)
-        setStreaks(calcStreaks(completed))
-        setResultsFor(user.id)
-      })
-      .catch(error => console.error('Error loading results:', error))
-  }, [user])
+        setStreaks(streaksByGame(data, today))
+        setResultsFor(userId)
+      } catch (error) {
+        console.error('Error loading results:', error)
+      }
+    }
+    const onSaved = ({ detail }) => { if (detail?.userId === userId) load() }
+    load()
+    window.addEventListener(RESULT_SAVED, onSaved)
+    return () => {
+      live = false
+      window.removeEventListener(RESULT_SAVED, onSaved)
+    }
+  }, [userId])
 
   return (
     <div style={{
@@ -166,10 +181,13 @@ export default function Home() {
                 border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden',
                 boxShadow: '0 4px 24px rgba(0,0,0,0.35)',
               }}>
-                {games.map((g, i) => (
-                  <GameRow key={g.key} game={g} isLast={i === games.length - 1} delayMs={GAMES.indexOf(g) * 60}
-                    result={hasResults ? todayResults[g.key] : undefined} streak={hasResults ? streaks[g.key] : 0} />
-                ))}
+                {games.map((g, i) => {
+                  const status = hasResults ? streaks[g.key] : undefined
+                  return (
+                    <GameRow key={g.key} game={g} isLast={i === games.length - 1} delayMs={GAMES.indexOf(g) * 60}
+                      result={hasResults ? todayResults[g.key] : undefined} streak={status?.streak} atRisk={status?.atRisk} />
+                  )
+                })}
               </div>
             </section>
           )
@@ -202,8 +220,9 @@ export default function Home() {
  * @param {number} props.delayMs - entrance stagger
  * @param {boolean} [props.result] - today's result: true done, false tried, undefined unplayed
  * @param {number} [props.streak]
+ * @param {boolean} [props.atRisk] - the streak ends unless today is played
  */
-function GameRow({ game: g, isLast, delayMs, result, streak = 0 }) {
+function GameRow({ game: g, isLast, delayMs, result, streak = 0, atRisk = false }) {
   const completed = result === true
   const failed    = result !== undefined && !completed
   return (
@@ -254,8 +273,15 @@ function GameRow({ game: g, isLast, delayMs, result, streak = 0 }) {
           {failed && (
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--danger-text)', letterSpacing: 0.3 }}>✗ Tried</div>
           )}
+          {/* At risk (today unplayed): an unlit flame and an hourglass, in the
+              width the Play pill above it leaves on phones. */}
           {streak > 0 && (
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold)' }}>🔥 {streak}</div>
+            <div className="game-streak" style={{ fontSize: 11, fontWeight: 700, color: atRisk ? 'var(--text-2)' : 'var(--gold)' }}>
+              <span aria-hidden="true">
+                <span style={atRisk ? { filter: 'grayscale(1)', opacity: 0.6 } : undefined}>🔥</span> {streak}{atRisk && ' ⏳'}
+              </span>
+              <span className="sr-only">{streak}-day streak{atRisk && ', play today to keep it'}</span>
+            </div>
           )}
         </div>
       )}

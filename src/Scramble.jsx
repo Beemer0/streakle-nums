@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Archive from './Archive'
 import GameShell from './GameShell'
+import DateLine from './DateLine'
 import ResultCard from './ResultCard'
 import { NO_PAGE_SHORTCUTS } from './UserMenu'
 import { saveResult } from './saveResult'
@@ -30,7 +31,7 @@ const POP_MS = 700
 // visible height (dvh, so Safari's toolbars count) with the page around it,
 // so the rack and the Enter row are on screen on load even for a 9-row board.
 // A short phone (an iPhone SE in Safari shows 548px) also gets a tighter page:
-// streak, chips and timer share one row, the gaps around the guess and rack
+// chips and timer share one row, the gaps around the guess and rack
 // shrink and the board's gap is 3px. Cells stop shrinking at MIN_CELL.
 // The reserves are the page's own heights on a phone, in px:
 const PHONE = '(max-width:480px)' // GameShell's phone header
@@ -42,12 +43,10 @@ const RACK_TILE_H_SHORT = 'min(44px,calc((100vw - 68px) / 7 * 1.12))'
 const ABOVE_BOARD = 217
 // guess row (16 + 44 + 4) + rack margins (10 + 12) + controls (36) + 4 of air
 const BELOW_BOARD = 126
-// Short phones: GameShell (147) + one row of streak, chips and timer (24 + 8)
+// Short phones: GameShell (147) + one row of chips and timer (24 + 8)
 const ABOVE_BOARD_SHORT = 179
 // guess row (6 + 40) + rack margins (6 + 8) + controls (36) + 4 of air
 const BELOW_BOARD_SHORT = 100
-// The streak line (signed-in players on a streak) on its own row: 18 + 8.
-const STREAK_LINE = 26
 
 // A used tile dims through its colours, not opacity: opacity would fade its
 // focus ring too, and Enter on a tile leaves focus on it as it turns used.
@@ -57,7 +56,6 @@ const css = `
 @keyframes scConfetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(130px) rotate(720deg);opacity:0}}
 @keyframes scSlideUp{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
 .sc-status{display:flex;flex-direction:column;align-items:center}
-.sc-streak{font-size:13px;color:var(--gold);font-weight:600;margin-bottom:8px}
 .sc-chips{display:flex;gap:6px;margin-bottom:10px}
 .sc-timer{font-family:var(--font-display);font-size:18px;font-weight:600;color:var(--ink);margin-bottom:12px;font-variant-numeric:tabular-nums}
 .sc-board{--sc-gap:4px;--sc-width-cell:min(52px,calc((min(100vw,480px) - 32px - (var(--sc-cols) - 1) * var(--sc-gap)) / var(--sc-cols)));--sc-cell:var(--sc-width-cell);display:grid;gap:var(--sc-gap);justify-content:center;margin:0 auto}
@@ -80,15 +78,14 @@ const css = `
 .sc-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:scSlideUp .2s ease;white-space:nowrap;pointer-events:none}
 .sc-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media ${PHONE}{
-.sc-board{--sc-vh:100vh;--sc-reserve:calc(${ABOVE_BOARD + BELOW_BOARD}px + var(--sc-streak-h) + ${RACK_TILE_H});--sc-height-cell:calc((var(--sc-vh) - var(--sc-reserve) - (var(--sc-rows) - 1) * var(--sc-gap)) / var(--sc-rows));--sc-cell:min(var(--sc-width-cell),max(${MIN_CELL}px,var(--sc-height-cell)))}
+.sc-board{--sc-vh:100vh;--sc-reserve:calc(${ABOVE_BOARD + BELOW_BOARD}px + ${RACK_TILE_H});--sc-height-cell:calc((var(--sc-vh) - var(--sc-reserve) - (var(--sc-rows) - 1) * var(--sc-gap)) / var(--sc-rows));--sc-cell:min(var(--sc-width-cell),max(${MIN_CELL}px,var(--sc-height-cell)))}
 @supports (height:100dvh){.sc-board{--sc-vh:100dvh}}
 }
 @media ${SHORT_PHONE}{
 .sc-board{--sc-gap:3px;--sc-reserve:calc(${ABOVE_BOARD_SHORT + BELOW_BOARD_SHORT}px + ${RACK_TILE_H_SHORT})}
 .sc-status{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:4px 10px;margin-bottom:8px}
-.sc-streak,.sc-chips,.sc-timer{margin-bottom:0}
+.sc-chips,.sc-timer{margin-bottom:0}
 .sc-chips{gap:4px}
-.sc-streak-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sc-guess{min-height:40px;margin:6px 0 0}
 .sc-rack{margin:6px 0 8px}
 .sc-tile{height:${RACK_TILE_H_SHORT}}
@@ -244,11 +241,11 @@ export default function Scramble() {
   )
 
   return (
-    <GameShell game="scramble" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)} hc={hc} onToggleHc={toggleHc}>
+    <GameShell game="scramble" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)} hc={hc} onToggleHc={toggleHc}>
       <style>{css}</style>
 
       {/* Keyed by date: a new puzzle is a fresh board, never a stale one. */}
-      <ScrambleBoard key={boardKey} seedDate={seedDate} isToday={isToday} palette={hc ? PALETTE_HC : PALETTE} keysBlocked={showArchive} streak={streak} />
+      <ScrambleBoard key={boardKey} seedDate={seedDate} isToday={isToday} palette={hc ? PALETTE_HC : PALETTE} keysBlocked={showArchive} />
 
 
       {showArchive && (
@@ -262,7 +259,7 @@ export default function Scramble() {
   )
 }
 
-function ScrambleBoard({ seedDate, isToday, palette, keysBlocked, streak }) {
+function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   const pz = useMemo(() => generatePuzzle(seedDate), [seedDate])
   const cells = useMemo(() => boardCells(pz), [pz])
   const { order: wordOrder, num } = useMemo(() => wordNumbers(pz), [pz])
@@ -512,13 +509,11 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked, streak }) {
   // One chip per word, shortest first: its length, or ✓ once found.
   const chips = wordOrder.map(i => ({ i, len: pz.words[i].length }))
   const remaining = chips.filter(ch => !found.includes(ch.i)).map(ch => ch.len)
-  // The board's shape feeds the cell size (see the css); the streak line,
-  // when it has a row of its own, is part of the height a phone reserves.
+  // The board's shape feeds the cell size (see the css).
   const boardStyle = {
     gridTemplateColumns: `repeat(${pz.cols}, var(--sc-cell))`,
     '--sc-rows': pz.rows,
     '--sc-cols': pz.cols,
-    '--sc-streak-h': `${streak > 0 ? STREAK_LINE : 0}px`,
   }
 
   return (
@@ -528,10 +523,6 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked, streak }) {
       ))}
 
       <div className="sc-status">
-        {streak > 0 && (
-          <div className="sc-streak">🔥 {streak}<span className="sc-streak-label"> day streak</span></div>
-        )}
-
         <div className="sc-chips" role="img"
           aria-label={`${found.length} of ${BOARD_WORDS} words found${found.length ? `: ${found.map(i => pz.words[i]).join(', ')}` : ''}${remaining.length ? `; still to find: ${remaining.join(', ')} letters` : ''}`}>
           {chips.map(ch => {

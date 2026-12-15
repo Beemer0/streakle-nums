@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useId } from "react";
 import Archive from './Archive'
 import GameShell from "./GameShell";
+import DateLine from "./DateLine";
 import ResultCard from './ResultCard';
 import { saveResult } from './saveResult';
 import { useStreak } from './useStreak';
@@ -129,13 +130,13 @@ export default function FaceoffGame() {
   )
 
   return (
-    <GameShell game="faceoff" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)}>
+    <GameShell game="faceoff" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)}>
       <style>{css}</style>
 
 
 
       {/* Keyed by date: picking a puzzle in the Archive starts a fresh board. */}
-      <FaceoffBoard key={boardKey} seedDate={seedDate} isToday={isToday} streak={streak} />
+      <FaceoffBoard key={boardKey} seedDate={seedDate} isToday={isToday} />
 
 
       {showArchive && (
@@ -150,7 +151,7 @@ export default function FaceoffGame() {
 }
 
 // isToday: the live board, not an Archive replay (replays never save).
-function FaceoffBoard({ seedDate, isToday, streak }) {
+function FaceoffBoard({ seedDate, isToday }) {
   const puzzle = useMemo(() => getDailyPuzzle(seedDate), [seedDate])
   // Today's board resumes from its checkpoint (read once, on mount).
   const [initial] = useState(() => (isToday && readCheckpoint(seedDate, puzzle)) || FRESH_BOARD);
@@ -392,12 +393,6 @@ function FaceoffBoard({ seedDate, isToday, streak }) {
           {won?'Complete!':gameOver?'Game over':`${guessesLeft} guess${guessesLeft!==1?'es':''} left`}
         </div>
       </div>
-
-      {streak > 0 && (
-        <div style={{fontSize:13, color:'var(--gold)', fontWeight:600, marginBottom:8}}>
-          🔥 {streak} day streak
-        </div>
-      )}
 
       {/* Grid: centred by its own auto margins, which (unlike centring the
           scroller's content) let a grid too wide for the screen overflow to

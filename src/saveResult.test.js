@@ -15,8 +15,11 @@ function memoryStorage() {
   }
 }
 vi.stubGlobal('localStorage', memoryStorage())
+// Node has no window; a page's streak listens on it for saved results.
+vi.stubGlobal('window', new EventTarget())
 
 const { saveResult, sendPendingResults } = await import('./saveResult')
+const { RESULT_SAVED } = await import('./streak')
 
 const KEY = 'streakle-pending-results'
 const CONFLICT = { onConflict: 'user_id,game,puzzle_date', ignoreDuplicates: true }
@@ -26,8 +29,14 @@ const rowsOf = (list) => list.map(({ owner, row }) => ({ owner, ...row }))
 const row = (game, puzzle_date, extra = {}) => ({ game, puzzle_date, completed: true, score: 1, swaps_used: 0, ...extra })
 const keep = (entries) => localStorage.setItem(KEY, JSON.stringify(entries.map(([owner, r], i) => ({ id: `e${i}`, owner, row: r }))))
 
+// What the page hears: each announced result, with the outbox as it stood then.
+let heard
+const listen = (e) => heard.push({ ...e.detail, outbox: outbox() })
+
 let log
 beforeEach(() => {
+  heard = []
+  window.addEventListener(RESULT_SAVED, listen)
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 9, 22, 0, 5)) // just after local midnight
   localStorage.clear()
@@ -37,6 +46,7 @@ beforeEach(() => {
   log = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
+  window.removeEventListener(RESULT_SAVED, listen)
   vi.useRealTimers()
   log.mockRestore()
 })
@@ -87,6 +97,36 @@ describe('saveResult', () => {
     expect(rowsOf(outbox())).toEqual([{ owner: 'u-1', ...row('weave', '2026-10-22', { score: 4 }) }])
   })
 
+  it('announces the result once the database has it and the outbox no longer does', async () => {
+    let finish
+    upsert.mockReturnValue(new Promise(r => { finish = r }))
+    const saving = saveResult({ game: 'words', puzzleDate: '2026-10-22', completed: true, score: 3 })
+    await vi.waitFor(() => expect(upsert).toHaveBeenCalled())
+    expect(heard).toEqual([]) // only in the outbox so far
+    finish({ error: null })
+    await saving
+    expect(heard).toEqual([{ userId: 'u-1', game: 'words', puzzleDate: '2026-10-22', completed: true, outbox: [] }])
+  })
+
+  it("announces a loss too, under the board's own date", async () => {
+    await saveResult({ game: 'mines', puzzleDate: '2026-10-21', completed: false, score: 90, swaps_used: 3 })
+    expect(heard).toEqual([{ userId: 'u-1', game: 'mines', puzzleDate: '2026-10-21', completed: false, outbox: [] }])
+  })
+
+  it("announces nothing that didn't reach the database", async () => {
+    upsert.mockResolvedValue({ error: { message: 'network down' } })
+    await saveResult({ game: 'weave', puzzleDate: '2026-10-22', completed: true })
+    upsert.mockRejectedValue(new Error('offline'))
+    await saveResult({ game: 'weave', puzzleDate: '2026-10-22', completed: true })
+    signedIn(null) // a guest's result waits for their sign-in
+    await saveResult({ game: 'nums', puzzleDate: '2026-10-22', completed: true })
+    getSession.mockRejectedValue(new Error('lock stolen'))
+    await saveResult({ game: 'link', puzzleDate: '2026-10-22', completed: true })
+    await saveResult({ game: 'link', puzzleDate: '2026-10-20', completed: true }) // too old to record
+    expect(heard).toEqual([])
+    expect(outbox()).toHaveLength(4)
+  })
+
   it('keeps the result when reading the session throws', async () => {
     getSession.mockRejectedValue(new Error('lock stolen'))
     await expect(saveResult({ game: 'words', puzzleDate: '2026-10-22', completed: true })).resolves.toBeUndefined()
@@ -115,6 +155,16 @@ describe('sendPendingResults', () => {
     await sendPendingResults('u-1')
     expect(upsert.mock.calls.map(c => c[0])).toEqual([{ user_id: 'u-1', ...row('nums', '2026-10-22') }])
     expect(outbox()).toEqual([])
+  })
+
+  it('announces each entry it writes, as the user it wrote it for', async () => {
+    upsert.mockImplementation(async (r) => ({ error: r.game === 'link' ? { message: 'still down' } : null }))
+    keep([[null, row('words', '2026-10-22')], ['u-1', row('link', '2026-10-21')], ['u-2', row('nums', '2026-10-22')]])
+    await sendPendingResults('u-1')
+    expect(heard).toEqual([{
+      userId: 'u-1', game: 'words', puzzleDate: '2026-10-22', completed: true,
+      outbox: [{ id: 'e1', owner: 'u-1', row: row('link', '2026-10-21') }, { id: 'e2', owner: 'u-2', row: row('nums', '2026-10-22') }],
+    }])
   })
 
   it('keeps an entry whose retry fails, now owned by this user', async () => {

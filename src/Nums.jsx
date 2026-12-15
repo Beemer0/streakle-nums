@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useId, useMemo, useSyncExternalStore } from "react";
 import Archive from './Archive'
 import GameShell from "./GameShell";
+import DateLine from "./DateLine";
 import ResultCard, { ShareButton } from './ResultCard';
 import { saveResult } from './saveResult';
 import { useStreak } from './useStreak';
@@ -188,13 +189,13 @@ export default function App() {
   )
 
   return (
-    <GameShell game="nums" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)}>
+    <GameShell game="nums" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)}>
       <style>{css}</style>
 
 
 
       {/* Keyed by date: picking a puzzle in the Archive starts a fresh board. */}
-      <NumsBoard key={boardKey} seedDate={seedDate} isToday={isToday} streak={streak} />
+      <NumsBoard key={boardKey} seedDate={seedDate} isToday={isToday} />
 
 
       {showArchive && (
@@ -209,7 +210,7 @@ export default function App() {
 }
 
 // isToday: the live board, not an Archive replay (replays never save).
-function NumsBoard({ seedDate, isToday, streak }) {
+function NumsBoard({ seedDate, isToday }) {
   const CS = useCellSize(), TOTAL = CS + GAP;
   const pz = useMemo(() => {
     const seed = parseInt(seedDate.replace(/-/g, ''))
@@ -540,12 +541,6 @@ function NumsBoard({ seedDate, isToday, streak }) {
                      : `${Math.abs(swaps)} swap${Math.abs(swaps)!==1?'s':''} over budget`
         }
       </div>
-
-      {streak > 0 && (
-        <div style={{fontSize:13, color:'var(--gold)', fontWeight:600, marginBottom:8}}>
-          🔥 {streak} day streak
-        </div>
-      )}
 
       <div role="grid" aria-label="Nums board, 7 by 7" aria-describedby={statusId}
         onFocus={handleGridFocus} onKeyDown={handleGridKeyDown}

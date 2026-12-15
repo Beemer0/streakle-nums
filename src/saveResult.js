@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { RESULT_SAVED } from './streak'
 
 const OUTBOX_KEY = 'streakle-pending-results'
 const RESULT_CONFLICT = 'user_id,game,puzzle_date'
@@ -57,6 +58,16 @@ async function writeResult(userId, { game, puzzle_date, completed, score, swaps_
   }
 }
 
+// Tells the page a result is in the database (one still waiting in the outbox
+// isn't), so a streak on screen can catch up. The insert may have been a
+// duplicate the database kept its first result for, so listeners re-read
+// rather than trust `completed`.
+function announceSaved(userId, { game, puzzle_date, completed }) {
+  globalThis.window?.dispatchEvent(new CustomEvent(RESULT_SAVED, {
+    detail: { userId, game, puzzleDate: puzzle_date, completed },
+  }))
+}
+
 // Writes one outbox entry as userId: dropped once written, else kept for them.
 const sending = new Set()
 async function send(entry, userId) {
@@ -67,6 +78,7 @@ async function send(entry, userId) {
     updateOutbox(list => ok
       ? list.filter(p => p.id !== entry.id)
       : list.map(p => (p.id === entry.id ? { ...p, owner: userId } : p)))
+    if (ok) announceSaved(userId, entry.row)
   } finally {
     sending.delete(entry.id)
   }

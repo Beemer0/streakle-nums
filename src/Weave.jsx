@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import Archive from './Archive'
 import GameShell from './GameShell'
+import DateLine from './DateLine'
 import ResultCard from './ResultCard'
 import { saveResult } from './saveResult'
 import { useStreak } from './useStreak'
@@ -138,13 +139,8 @@ export default function Weave() {
   )
 
   return (
-    <GameShell game="weave" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)} hc={hc} onToggleHc={toggleHc}>
+    <GameShell game="weave" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)} hc={hc} onToggleHc={toggleHc}>
       <style>{css}</style>
-
-
-      {streak > 0 && (
-        <div style={{ fontSize: 13, color: GOLD, fontWeight: 600, marginBottom: 8 }}>🔥 {streak} day streak</div>
-      )}
 
       {/* Keyed by date: a new puzzle is a fresh board, never a stale one. */}
       <WeaveBoard key={boardKey} seedDate={seedDate} isToday={isToday} palette={palette} hc={hc} />

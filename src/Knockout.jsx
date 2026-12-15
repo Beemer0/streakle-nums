@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useId } from "react";
 import Archive from './Archive'
 import GameShell from "./GameShell";
+import DateLine from "./DateLine";
 import ResultCard from './ResultCard';
 import { saveResult } from './saveResult';
 import { useStreak } from './useStreak';
@@ -429,7 +430,7 @@ export default function KnockoutGame() {
   )
 
   return (
-    <GameShell game="knockout" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)}>
+    <GameShell game="knockout" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)}>
       <style>{css}</style>
       {liveRegion}
 
@@ -452,12 +453,6 @@ export default function KnockoutGame() {
           {won?'Complete!':gameOver?'Game over':`${guessesLeft} guess${guessesLeft!==1?'es':''} left`}
         </div>
       </div>
-
-      {streak > 0 && (
-        <div style={{fontSize:13,color:'var(--gold)',fontWeight:600,marginBottom:8}}>
-          🔥 {streak} day streak
-        </div>
-      )}
 
       {/* Grid: centred by its own auto margins, which (unlike centring the
           scroller's content) let a grid too wide for the screen overflow to

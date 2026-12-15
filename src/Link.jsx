@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo, Fragment } from "react";
 import Archive from './Archive'
 import GameShell from "./GameShell";
+import DateLine from "./DateLine";
 import ResultCard from './ResultCard';
 import { saveResult } from './saveResult';
 import { useStreak } from './useStreak';
@@ -253,12 +254,12 @@ export default function GridGame() {
   )
 
   return (
-    <GameShell game="link" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)}>
+    <GameShell game="link" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)}>
       <style>{css}</style>
 
 
       {/* Keyed by date: picking a puzzle in the Archive starts a fresh board. */}
-      <LinkBoard key={boardKey} seedDate={seedDate} isToday={isToday} streak={streak} />
+      <LinkBoard key={boardKey} seedDate={seedDate} isToday={isToday} />
 
 
       {showArchive && (
@@ -273,7 +274,7 @@ export default function GridGame() {
 }
 
 // isToday: the live board, not an Archive replay (replays never save).
-function LinkBoard({ seedDate, isToday, streak }) {
+function LinkBoard({ seedDate, isToday }) {
   const puzzle = useMemo(() => {
     const p = getDailyPuzzle(seedDate)
     return { ...p, shuffled: dealWords(p.categories.flatMap(c => c.words), seedDate) }
@@ -510,12 +511,6 @@ function LinkBoard({ seedDate, isToday, streak }) {
           <div key={i} style={{ width: 14, height: 14, borderRadius: '50%', background: i < lives ? 'var(--gold)' : 'var(--border-strong)', transition: 'background 0.3s' }} />
         ))}
       </div>
-
-      {streak > 0 && (
-        <div style={{fontSize:13, color:'var(--gold)', fontWeight:600, marginBottom:8}}>
-          🔥 {streak} day streak
-        </div>
-      )}
 
       {/* Over the header's How to play and Archive on a phone: taps go through. */}
       {message && (

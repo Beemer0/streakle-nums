@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import Archive from './Archive'
 import GameShell from './GameShell'
+import DateLine from './DateLine'
 import ResultCard from './ResultCard'
 import { saveResult } from './saveResult'
 import { useStreak } from './useStreak'
@@ -613,7 +614,7 @@ export default function Mines() {
   )
 
   return (
-    <GameShell game="mines" date={formatDate(seedDate)} howTo={howTo} onArchive={() => setShowArchive(true)} className="mn-main">
+    <GameShell game="mines" date={<DateLine date={formatDate(seedDate)} streak={isToday ? streak : 0} />} howTo={howTo} onArchive={() => setShowArchive(true)} className="mn-main">
       <style>{css + (dayOver ? barDoneCss : barCss)}</style>
       {confetti.map(c => (
         <div key={c.id} style={{ position: 'fixed', left: `${c.x}%`, top: '28%', width: c.size, height: c.size, background: c.color, borderRadius: c.size > 10 ? '50%' : 2, animation: `mnConfetti 1.3s ${c.delay}ms ease forwards`, pointerEvents: 'none', zIndex: 100 }} />
@@ -621,12 +622,6 @@ export default function Mines() {
 
 
       <div style={{ fontSize: 15, fontWeight: 600, color: statusColor, marginBottom: 8, textAlign: 'center', minHeight: 20 }}>{status}</div>
-
-      {streak > 0 && (
-        <div style={{ fontSize: 13, color: GOLD, fontWeight: 600, marginBottom: 8 }}>
-          🔥 {streak} day streak
-        </div>
-      )}
 
       <div className="mn-wrap" style={{ maxWidth: board.cols * 46 + 22 }}>
         <div ref={ladderRef} className="mn-ladder" aria-label="Ladder">

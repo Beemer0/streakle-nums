@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Archive from './Archive'
 import GameShell from "./GameShell";
+import DateLine from "./DateLine";
 import ResultCard from './ResultCard';
 import { NO_PAGE_SHORTCUTS } from './UserMenu';
 import { saveResult } from './saveResult';
@@ -87,27 +88,7 @@ const css = `
 .wd-key{flex:1 1 0;min-width:0;height:var(--wd-key);padding:0;border:none;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer;user-select:none;transition:background .3s,color .3s}
 .wd-key-wide{flex:1.5 1 0;font-size:11px}
 @media (min-width:600px) and (min-height:800px){.wd-board{--wd-tile:60px}.wd-kb{--wd-key:56px}.wd-key{font-size:15px}.wd-key-wide{font-size:12px}}
-.wd-streak{white-space:nowrap;line-height:1;color:var(--gold);font-weight:600}
-.wd-streak-sep{color:var(--muted);font-weight:400}
 `;
-
-// The puzzle date, then the player's streak on the same line. The streak
-// arrives late (after useStreak's reads), so it must cost the board no
-// height: on a line of its own it pushed the board and keyboard down ~26px,
-// the bottom row off a short phone and under a thumb mid-tap (F262). Its
-// fixed line-height keeps the emoji font's taller metrics out of the line.
-function DateLine({ date, streak }) {
-  if (!(streak > 0)) return date;
-  return (
-    <>
-      {date}<span className="sr-only">,</span>{' '}
-      <span className="wd-streak">
-        <span className="wd-streak-sep" aria-hidden="true">·</span>
-        {' '}<span aria-hidden="true">🔥</span> {streak} day streak
-      </span>
-    </>
-  );
-}
 
 // Keyboard colours after a guess: green beats amber beats grey.
 function withKeyStates(prev, guess, result) {

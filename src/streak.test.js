@@ -1,36 +1,62 @@
 import { describe, it, expect } from 'vitest'
-import { calcStreak } from './streak'
+import { streakStatus } from './streak'
 
-// local YYYY-MM-DD for `daysAgo` days before today — matches calcStreak's format
-function dayStr(daysAgo) {
-  const d = new Date()
-  d.setDate(d.getDate() - daysAgo)
-  return d.toLocaleDateString('en-CA')
-}
+// Results as game_results rows: won days, a lost day, in any order.
+const won = (...dates) => dates.map(puzzle_date => ({ puzzle_date, completed: true }))
+const lost = (...dates) => dates.map(puzzle_date => ({ puzzle_date, completed: false }))
 
-describe('calcStreak', () => {
-  it('is 0 with no completed days', () => {
-    expect(calcStreak([])).toBe(0)
+const TODAY = '2026-10-23'
+
+describe('streakStatus', () => {
+  it('is 0, not at risk, with no results', () => {
+    expect(streakStatus([], TODAY)).toEqual({ streak: 0, atRisk: false })
   })
 
-  it('is 0 when today is not completed', () => {
-    expect(calcStreak([dayStr(1), dayStr(2)])).toBe(0)
+  it('counts a run ending today once today is won', () => {
+    expect(streakStatus(won('2026-10-21', '2026-10-22', '2026-10-23'), TODAY)).toEqual({ streak: 3, atRisk: false })
+    expect(streakStatus(won('2026-10-23'), TODAY)).toEqual({ streak: 1, atRisk: false })
   })
 
-  it('counts today alone as 1', () => {
-    expect(calcStreak([dayStr(0)])).toBe(1)
+  it("keeps yesterday's run alive, at risk, while today has no result", () => {
+    expect(streakStatus(won('2026-10-20', '2026-10-21', '2026-10-22'), TODAY)).toEqual({ streak: 3, atRisk: true })
   })
 
-  it('counts a consecutive run ending today', () => {
-    expect(calcStreak([dayStr(0), dayStr(1), dayStr(2), dayStr(3)])).toBe(4)
+  it('ends the streak when today is lost', () => {
+    expect(streakStatus([...won('2026-10-21', '2026-10-22'), ...lost('2026-10-23')], TODAY)).toEqual({ streak: 0, atRisk: false })
   })
 
-  it('stops at the first missing day', () => {
-    // today + yesterday present; day-2 missing makes day-3/4 unreachable
-    expect(calcStreak([dayStr(0), dayStr(1), dayStr(3), dayStr(4)])).toBe(2)
+  it('is over once a whole day has been missed or lost', () => {
+    expect(streakStatus(won('2026-10-20', '2026-10-21'), TODAY)).toEqual({ streak: 0, atRisk: false })
+    expect(streakStatus([...won('2026-10-21'), ...lost('2026-10-22')], TODAY)).toEqual({ streak: 0, atRisk: false })
   })
 
-  it('ignores order and duplicate dates', () => {
-    expect(calcStreak([dayStr(2), dayStr(0), dayStr(0), dayStr(1)])).toBe(3)
+  it('stops at the first gap', () => {
+    expect(streakStatus(won('2026-10-18', '2026-10-19', '2026-10-21', '2026-10-22', '2026-10-23'), TODAY))
+      .toEqual({ streak: 3, atRisk: false })
+    expect(streakStatus(won('2026-10-18', '2026-10-19', '2026-10-21', '2026-10-22'), TODAY))
+      .toEqual({ streak: 2, atRisk: true })
+  })
+
+  it('runs across month and year ends, leap days included', () => {
+    expect(streakStatus(won('2026-12-30', '2026-12-31', '2027-01-01'), '2027-01-01')).toEqual({ streak: 3, atRisk: false })
+    expect(streakStatus(won('2026-12-30', '2026-12-31'), '2027-01-01')).toEqual({ streak: 2, atRisk: true })
+    expect(streakStatus(won('2026-02-27', '2026-02-28'), '2026-03-01')).toEqual({ streak: 2, atRisk: true })
+    expect(streakStatus(won('2028-02-28', '2028-02-29', '2028-03-01'), '2028-03-01')).toEqual({ streak: 3, atRisk: false })
+    expect(streakStatus(won('2026-09-30', '2026-10-01'), '2026-10-01')).toEqual({ streak: 2, atRisk: false })
+  })
+
+  it('counts each calendar day once across a clock change', () => {
+    // Daylight saving ends on 2026-11-01 in North America, 2026-10-25 in Europe.
+    const days = ['2026-10-24', '2026-10-25', '2026-10-26', '2026-10-31', '2026-11-01', '2026-11-02']
+    expect(streakStatus(won(...days.slice(0, 3)), '2026-10-26')).toEqual({ streak: 3, atRisk: false })
+    expect(streakStatus(won(...days.slice(3)), '2026-11-02')).toEqual({ streak: 3, atRisk: false })
+  })
+
+  it('ignores order, duplicates, days after today and rows with no outcome', () => {
+    const rows = [
+      ...won('2026-10-22', '2026-10-21', '2026-10-22', '2026-10-24'),
+      { puzzle_date: '2026-10-23', completed: null },
+    ]
+    expect(streakStatus(rows, TODAY)).toEqual({ streak: 2, atRisk: true })
   })
 })
