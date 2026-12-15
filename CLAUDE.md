@@ -229,11 +229,52 @@ puzzles every day; signed-in players build streaks.
     room to spare, so nothing may sit between them; the streak shares the
     date line (`DateLine`, live day only).
 
-## Recent work (last session)
-A full code audit + fix pass: bug fixes, route code-splitting, accessibility
-(keyboard nav, focus rings, reduced-motion, high-contrast mode in Words),
-security headers, a generated OG image, and a Vitest test foundation. All
-verified working on the live site.
+## Open items (as of 2026-12-15)
+Work happens in one session now; everything earlier is on `master`. The IDs
+(F…) are from the 2026-10-21 audit; `git log --grep` finds what fixed the rest.
+- **Owner only** (dashboards and decisions):
+  - Rotate the Octagon invite code: it was still the old default `octagon`
+    on 2026-11-23 (command in the Octagon section below).
+  - Unconfirmed whether done: Supabase Auth Site URL →
+    `https://playstreakle.com` (redirect allowlist to that host), email and
+    magic-link sign-ups off (F295, F296); the Google consent screen's app
+    name → Streakle (F314).
+  - AdSense: a consent approach (Law 25, EEA), Auto-ads exclusions for
+    `/login` and the pool pages, and whether to load it after `load`
+    (F274, F275). The privacy policy still describes Stripe and
+    subscriptions; rewrite it to match what the site does (F59).
+  - A "misaligned Mines board" report (2026-11-06) didn't reproduce on
+    current browsers; the only failure found is browsers without
+    `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
+    screenshot, or ship a tile-squareness fallback anyway.
+- **Code backlog:**
+  - Streaks: show yesterday's streak as at risk until today is played,
+    refresh it after a win, and read the user from `useAuth` (F154, F280,
+    F181, F219).
+  - Google sign-in is blocked in Instagram/Facebook/Messenger/TikTok
+    browsers with no hint to open the page elsewhere (F313).
+  - Grid answers: Gridiron and Faceoff miss famous answers (about 1
+    Gridiron day in 11 has an obscure-only cell; needs correction batches
+    that can add players, F293); search ignores accents and undotted
+    initials (F8).
+  - Octagon, before its first event: paged pick reads and scoped polling
+    (F97, F185), the default event during a live card (F95), editing a
+    fight (F100), same-surname wiki grading (F98), a Lock on a scratched
+    fight (F96), draw/NC colours (F109), rules copy (F104), join errors
+    (F220).
+  - Nums: an extracted, pinned engine and checker (F277), then a swap
+    budget from each board's PAR (F32).
+  - One shared board for the three grid pages (F245); split `Octagon.jsx`
+    (F246).
+  - Weave: swiping on the board to scroll can spend a swap (F258).
+  - Performance: load Words' `validWords.txt` after first paint (F186), a
+    stable vendor chunk (F115).
+  - Polish: toasts slide in off-centre (their keyframes drop
+    `translateX(-50%)`); Scramble's clock across the Archive and a hidden tab
+    as Mines now does; Knockout's "already on the board" is announced but
+    not shown; Link #50's STORM is a pun on "Halle ___".
+  - Coverage measured 90.4 / 84.3 / 87.6 / 93.9 on 2026-10-28; the gate's
+    thresholds (89 / 82 / 86 / 92.5) could move up.
 
 ## World Cup 2026 bracket pool (`/bracket`) — ARCHIVED 2026-10-20
 A private prediction pool for the owner's friends — the site's first multi-user
