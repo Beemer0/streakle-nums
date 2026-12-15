@@ -4,7 +4,11 @@
 // days after the push). Answer checking uses every batch, staying lenient on
 // boards dealt from older data (see answerEras / answerTimeline in
 // ../grid/engine.js). Add a NEW batch for new fixes; never edit a shipped one.
+// A batch: { from, note, corrections, added } (corrections and added optional).
 // corrections: { [name]: { [field]: { add: [...], remove: [...] } } } — p promotions, w weight classes, a achievements.
+// added: whole new answers, { n, p, w, a, f } tagged as in data.js, each with a
+// source comment. They join from the batch's date; a name already listed, or
+// added twice, throws.
 export const BATCHES = [
   {
     from: '2026-10-25',

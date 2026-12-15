@@ -4,7 +4,11 @@
 // days after the push). Answer checking uses every batch, staying lenient on
 // boards dealt from older data (see answerEras / answerTimeline in
 // ../grid/engine.js). Add a NEW batch for new fixes; never edit a shipped one.
+// A batch: { from, note, corrections, added } (corrections and added optional).
 // corrections: { [name]: { [field]: { add: [...], remove: [...] } } } — t teams, a awards.
+// added: whole new answers, { n, t, a, f } tagged as in data.js (relocated
+// codes folded by FRANCHISES like everyone else), each with a source comment.
+// They join from the batch's date; a name already listed, or added twice, throws.
 export const BATCHES = [
   {
     from: '2026-10-25',
@@ -221,5 +225,70 @@ export const BATCHES = [
       "Max Pacioretty": { a: { add: ['ALL_STAR'] } }, // https://en.wikipedia.org/wiki/2020_National_Hockey_League_All-Star_Game
       "Chandler Stephenson": { a: { add: ['ALL_STAR'] } }, // https://en.wikipedia.org/wiki/2023_National_Hockey_League_All-Star_Game
     },
+  },
+  {
+    from: '2026-12-19',
+    note: 'Audit F293: 51 missing answers (thin team pairs such as MIN x WSH, NSH x VAN and the Seattle pairs, and every single-winner trophy winner since 1989-90 the bank lacked) and 6 team fixes. Researched from api-web.nhle.com, Hockey-Reference and the Wikipedia All-Star Game rosters (2026-12-15), confirmed by two independent fact-checkers.',
+    corrections: {
+      "Connor Hellebuyck": { t: { add: ['NJD'] } }, // https://api-web.nhle.com/v1/player/8476945/landing (NJD 2026-27, 17 GP)
+      "Dylan Larkin": { t: { add: ['MTL'] } }, // https://api-web.nhle.com/v1/player/8477946/landing (2026-27: DET, then MTL)
+      "David Perron": { t: { add: ['DAL'] } }, // https://api-web.nhle.com/v1/player/8474102/landing (DAL 2026-27)
+      "Sammy Blais": { t: { add: ['OTT'] } }, // https://en.wikipedia.org/wiki/Sammy_Blais (OTT 2026-27, 2+ GP from his 2026-11-04 debut)
+      "Shane Wright": { t: { add: ['NSH'] } }, // https://api-web.nhle.com/v1/player/8483524/landing (2026-27: SEA, then NSH)
+      "Mackenzie MacEachern": { t: { remove: ['CAR'] } }, // https://api-web.nhle.com/v1/player/8476907/landing (CAR: 8 playoff games in 2022-23, no regular-season game)
+    },
+    added: [
+      { n: "Alex Tuch", t: ['MIN', 'VGK', 'BUF', 'WSH'], a: [], f: 70 }, // https://api-web.nhle.com/v1/player/8477949/landing (MIN 6 GP 2016-17; WSH 2026-27)
+      { n: "Darcy Kuemper", t: ['MIN', 'LAK', 'ARI', 'COL', 'WSH'], a: ['SC_CHAMP', 'ALL_STAR'], f: 65 }, // https://api-web.nhle.com/v1/player/8475311/landing (2022 Cup; named to the 2020 ASG, out injured)
+      { n: "Marcus Johansson", t: ['WSH', 'NJD', 'BOS', 'BUF', 'MIN', 'SEA'], a: [], f: 55 }, // https://api-web.nhle.com/v1/player/8475149/landing
+      { n: "Matt Cooke", t: ['VAN', 'WSH', 'PIT', 'MIN'], a: ['SC_CHAMP'], f: 55 }, // https://api-web.nhle.com/v1/player/8465951/landing (2009 Cup)
+      { n: "Andrew Brunette", t: ['WSH', 'NSH', 'ATL', 'MIN', 'COL', 'CHI'], a: [], f: 50 }, // https://api-web.nhle.com/v1/player/8459596/landing (ATL = Thrashers; at the 2022 ASG only as a coach)
+      { n: "Joel Ward", t: ['MIN', 'NSH', 'WSH', 'SJS'], a: [], f: 46 }, // https://api-web.nhle.com/v1/player/8468208/landing
+      { n: "Jose Theodore", t: ['MTL', 'COL', 'WSH', 'MIN', 'FLA'], a: ['HART', 'VEZINA', 'ALL_STAR'], f: 75 }, // https://api-web.nhle.com/v1/player/8460535/landing (2002 Hart and Vezina; ASG 2002, 2004)
+      { n: "Ilya Bryzgalov", t: ['ANA', 'PHX', 'PHI', 'EDM', 'MIN'], a: ['SC_CHAMP'], f: 65 }, // https://api-web.nhle.com/v1/player/8468524/landing (2007 Cup; 2010 Second All-Star Team is not an ASG)
+      { n: "Cam Talbot", t: ['NYR', 'EDM', 'PHI', 'CGY', 'MIN', 'OTT', 'LAK', 'DET', 'CBJ'], a: ['ALL_STAR'], f: 65 }, // https://api-web.nhle.com/v1/player/8475660/landing (ASG 2022, 2024; CBJ 2026-27)
+      { n: "Ryan Hartman", t: ['CHI', 'NSH', 'PHI', 'MIN'], a: [], f: 50 }, // https://api-web.nhle.com/v1/player/8477451/landing
+      { n: "Brandon Montour", t: ['ANA', 'BUF', 'FLA', 'SEA'], a: ['SC_CHAMP'], f: 58 }, // https://api-web.nhle.com/v1/player/8477986/landing (2024 Cup)
+      { n: "Brian Dumoulin", t: ['PIT', 'SEA', 'ANA', 'NJD', 'LAK'], a: ['SC_CHAMP'], f: 48 }, // https://api-web.nhle.com/v1/player/8475208/landing (2016, 2017 Cups)
+      { n: "Morgan Geekie", t: ['CAR', 'SEA', 'BOS'], a: [], f: 50 }, // https://api-web.nhle.com/v1/player/8479987/landing (Boston's top goal scorer in 2025-26, 39 goals)
+      { n: "Jared McCann", t: ['VAN', 'FLA', 'PIT', 'SEA'], a: [], f: 60 }, // https://api-web.nhle.com/v1/player/8477955/landing
+      { n: "Justin Schultz", t: ['EDM', 'PIT', 'WSH', 'SEA'], a: ['SC_CHAMP'], f: 50 }, // https://api-web.nhle.com/v1/player/8474602/landing (2016, 2017 Cups)
+      { n: "Jamie Oleksiak", t: ['DAL', 'PIT', 'SEA', 'VAN'], a: [], f: 45 }, // https://api-web.nhle.com/v1/player/8476467/landing (VAN 2026-27)
+      { n: "Ryan Miller", t: ['BUF', 'STL', 'VAN', 'ANA'], a: ['VEZINA', 'ALL_STAR'], f: 82 }, // https://api-web.nhle.com/v1/player/8468011/landing (2010 Vezina; ASG 2007)
+      { n: "Rob Niedermayer", t: ['FLA', 'CGY', 'ANA', 'NJD', 'BUF'], a: ['SC_CHAMP'], f: 55 }, // https://api-web.nhle.com/v1/player/8459427/landing (2007 Cup)
+      { n: "Luke Schenn", t: ['TOR', 'PHI', 'LAK', 'ARI', 'ANA', 'VAN', 'TBL', 'NSH', 'WPG', 'BUF'], a: ['SC_CHAMP'], f: 58 }, // https://api-web.nhle.com/v1/player/8474568/landing (2020, 2021 Cups; the 2009 YoungStars game is not the ASG)
+      { n: "Dan Hamhuis", t: ['NSH', 'VAN', 'DAL'], a: [], f: 52 }, // https://api-web.nhle.com/v1/player/8469465/landing
+      { n: "Nick Bonino", t: ['ANA', 'VAN', 'PIT', 'NSH', 'MIN', 'SJS', 'NYR'], a: ['SC_CHAMP'], f: 50 }, // https://api-web.nhle.com/v1/player/8474009/landing (2016, 2017 Cups)
+      { n: "Martin Gelinas", t: ['EDM', 'QUE', 'VAN', 'CAR', 'CGY', 'FLA', 'NSH'], a: ['SC_CHAMP'], f: 50 }, // https://api-web.nhle.com/v1/player/8447091/landing (1990 Cup)
+      { n: "Cliff Ronning", t: ['STL', 'VAN', 'PHX', 'NSH', 'LAK', 'MIN', 'NYI'], a: [], f: 50 }, // https://api-web.nhle.com/v1/player/8451005/landing
+      { n: "Pavol Demitra", t: ['OTT', 'STL', 'LAK', 'MIN', 'VAN'], a: ['ALL_STAR'], f: 66 }, // https://api-web.nhle.com/v1/player/8459648/landing (ASG 1999, 2000, 2002)
+      { n: "Alex Burrows", t: ['VAN', 'OTT'], a: [], f: 60 }, // https://api-web.nhle.com/v1/player/8470358/landing (officially Alexandre Burrows)
+      { n: "Damon Severson", t: ['NJD', 'CBJ'], a: [], f: 45 }, // https://api-web.nhle.com/v1/player/8476923/landing
+      { n: "David Clarkson", t: ['NJD', 'TOR', 'CBJ'], a: [], f: 46 }, // https://api-web.nhle.com/v1/player/8470920/landing
+      { n: "Jamie Benn", t: ['DAL'], a: ['ART_ROSS', 'ALL_STAR'], f: 85 }, // https://api-web.nhle.com/v1/player/8473994/landing (2015 Art Ross)
+      { n: "Paul Coffey", t: ['EDM', 'PIT', 'LAK', 'DET', 'HFD', 'PHI', 'CHI', 'CAR', 'BOS'], a: ['SC_CHAMP', 'NORRIS', 'ALL_STAR'], f: 92 }, // https://api-web.nhle.com/v1/player/8446117/landing (Norris 1985, 1986, 1995)
+      { n: "Rob Blake", t: ['LAK', 'COL', 'SJS'], a: ['SC_CHAMP', 'NORRIS', 'ALL_STAR'], f: 85 }, // https://api-web.nhle.com/v1/player/8445550/landing (1998 Norris; 2001 Cup as a player)
+      { n: "Zach Werenski", t: ['CBJ'], a: ['NORRIS', 'ALL_STAR'], f: 80 }, // https://api-web.nhle.com/v1/player/8478460/landing (2026 Norris)
+      { n: "Claude Lemieux", t: ['MTL', 'NJD', 'COL', 'PHX', 'DAL', 'SJS'], a: ['SC_CHAMP', 'CONN_SMYTHE'], f: 75 }, // https://api-web.nhle.com/v1/player/8448772/landing (1995 Conn Smythe; never on an ASG roster)
+      { n: "Bill Ranford", t: ['BOS', 'EDM', 'WSH', 'TBL', 'DET'], a: ['SC_CHAMP', 'CONN_SMYTHE', 'ALL_STAR'], f: 62 }, // https://api-web.nhle.com/v1/player/8450651/landing (1990 Conn Smythe; ASG 1991)
+      { n: "Connor Bedard", t: ['CHI'], a: ['CALDER', 'ALL_STAR'], f: 88 }, // https://api-web.nhle.com/v1/player/8484144/landing (2024 Calder; named to the 2024 ASG, out injured)
+      { n: "Lane Hutson", t: ['MTL'], a: ['CALDER'], f: 75 }, // https://api-web.nhle.com/v1/player/8483457/landing (2025 Calder)
+      { n: "Matthew Schaefer", t: ['NYI'], a: ['CALDER'], f: 72 }, // https://api-web.nhle.com/v1/player/8485366/landing (2026 Calder)
+      { n: "Chris Drury", t: ['COL', 'CGY', 'BUF', 'NYR'], a: ['SC_CHAMP', 'CALDER'], f: 72 }, // https://api-web.nhle.com/v1/player/8460562/landing (1999 Calder, 2001 Cup)
+      { n: "Scott Gomez", t: ['NJD', 'NYR', 'MTL', 'SJS', 'FLA', 'STL', 'OTT'], a: ['SC_CHAMP', 'CALDER', 'ALL_STAR'], f: 68 }, // https://api-web.nhle.com/v1/player/8467351/landing (2000 Calder; ASG 2000, 2008)
+      { n: "Evgeni Nabokov", t: ['SJS', 'NYI', 'TBL'], a: ['CALDER', 'ALL_STAR'], f: 68 }, // https://api-web.nhle.com/v1/player/8460705/landing (2001 Calder)
+      { n: "Sergei Samsonov", t: ['BOS', 'EDM', 'MTL', 'CHI', 'CAR', 'FLA'], a: ['CALDER', 'ALL_STAR'], f: 58 }, // https://api-web.nhle.com/v1/player/8466035/landing (1998 Calder; played the 2001 ASG as a replacement)
+      { n: "Sergei Makarov", t: ['CGY', 'SJS', 'DAL'], a: ['CALDER'], f: 60 }, // https://api-web.nhle.com/v1/player/8449163/landing (1990 Calder; DAL 4 GP 1996-97)
+      { n: "Bryan Berard", t: ['NYI', 'TOR', 'NYR', 'BOS', 'CHI', 'CBJ'], a: ['CALDER'], f: 48 }, // https://api-web.nhle.com/v1/player/8462032/landing (1997 Calder)
+      { n: "Andrew Raycroft", t: ['BOS', 'TOR', 'COL', 'VAN', 'DAL'], a: ['CALDER'], f: 45 }, // https://api-web.nhle.com/v1/player/8467453/landing (2004 Calder)
+      { n: "Steve Mason", t: ['CBJ', 'PHI', 'WPG'], a: ['CALDER'], f: 55 }, // https://api-web.nhle.com/v1/player/8473461/landing (2009 Calder; YoungStars and the season-end team are not the ASG)
+      { n: "Miikka Kiprusoff", t: ['SJS', 'CGY'], a: ['VEZINA', 'ALL_STAR'], f: 82 }, // https://api-web.nhle.com/v1/player/8462147/landing (2006 Vezina; ASG 2007)
+      { n: "Linus Ullmark", t: ['BUF', 'BOS', 'OTT'], a: ['VEZINA', 'ALL_STAR'], f: 72 }, // https://api-web.nhle.com/v1/player/8476999/landing (2023 Vezina; ASG 2023)
+      { n: "Jim Carey", t: ['WSH', 'BOS', 'STL'], a: ['VEZINA'], f: 45 }, // https://api-web.nhle.com/v1/player/8458968/landing (1996 Vezina; not on the 1996 ASG roster)
+      { n: "Jere Lehtinen", t: ['DAL'], a: ['SC_CHAMP', 'SELKE', 'ALL_STAR'], f: 62 }, // https://api-web.nhle.com/v1/player/8459024/landing (Selke 1998, 1999, 2003; 1999 Cup)
+      { n: "Nick Suzuki", t: ['MTL'], a: ['SELKE', 'ALL_STAR'], f: 80 }, // https://api-web.nhle.com/v1/player/8480018/landing (2026 Selke)
+      { n: "Dirk Graham", t: ['DAL', 'CHI'], a: ['SELKE'], f: 32 }, // https://api-web.nhle.com/v1/player/8447345/landing (1991 Selke; Minnesota North Stars = DAL)
+      { n: "Rick Meagher", t: ['MTL', 'HFD', 'NJD', 'STL'], a: ['SELKE'], f: 28 }, // https://api-web.nhle.com/v1/player/8449535/landing (1990 Selke)
+    ],
   },
 ]

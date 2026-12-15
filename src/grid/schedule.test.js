@@ -9,6 +9,9 @@ import { getDailyPuzzle as knockout, FIGHTERS as MMA, fitsOn as mmaFitsOn } from
 const GAMES = { faceoff, gridiron, knockout }
 const SHIPPED_DAY = '2026-10-22'
 const NEW_DAY = '2026-10-25'
+// Gridiron's and Faceoff's second correction batch (audit F293) starts here.
+const BATCH_2 = '2026-12-19'
+const BEFORE_BATCH_2 = '2026-12-18'
 const nhl = (name) => NHL.find(p => p.n === name)
 const nfl = (name) => NFL.find(p => p.n === name)
 const mma = (name) => MMA.find(f => f.n === name)
@@ -40,6 +43,25 @@ describe('shipped grids', () => {
   })
 })
 
+// The boards dealt from the first correction batch must never change either:
+// these fingerprints were taken before the 2026-12-19 batch was added, and
+// every later batch has to leave them as they are.
+describe('grids from the cutover to the day before the second batch', () => {
+  const DEALT = {
+    faceoff: 'da0bf5a9cb078b77e6332bed30abb215e902f402ab5d2059525f386f10b2becf',
+    gridiron: '06532f5301ddabb640f62330c37dd75fc7cd208cd4ace0517665f7a44e481c52',
+    knockout: '4eb55059e41da51ffdd773adaf181f0f317b388330e3dc0a43b3822b3a81c0d6',
+  }
+  for (const [game, hash] of Object.entries(DEALT)) {
+    it(`${game}: every board from ${NEW_DAY} to ${BEFORE_BATCH_2} is as dealt`, () => {
+      const dealt = []
+      for (let d = NEW_DAY; d <= BEFORE_BATCH_2; d = addDays(d, 1)) dealt.push([d, GAMES[game](d)])
+      expect(dealt).toHaveLength(55)
+      expect(createHash('sha256').update(JSON.stringify(dealt)).digest('hex')).toBe(hash)
+    })
+  }
+})
+
 // From the cutover the schedule depends on the engine, the header pools, the
 // accept rules and the correction batches: a change to any of them moves these
 // pins (and every board from the cutover on), so it must be deliberate.
@@ -51,6 +73,12 @@ describe('grids from the cutover', () => {
     expect(faceoff('2027-06-01')).toEqual({ rows: ['EDM', 'ALL_STAR', 'TBL'], cols: ['HART', 'CGY', 'ART_ROSS'] })
     expect(gridiron('2027-06-01')).toEqual({ rows: ['NYG', 'PHI', 'ARI'], cols: ['BAL', 'OROY', 'ATL'] })
     expect(knockout('2027-06-01')).toEqual({ rows: ['STRIKEFORCE', 'MULTI_CHAMP', 'WW'], cols: ['BELLATOR', 'FW', 'KO_WIN'] })
+  })
+
+  it("the second batch's first day", () => {
+    expect(faceoff(BATCH_2)).toEqual({ rows: ['SC_CHAMP', 'VGK', 'NORRIS'], cols: ['CGY', 'CHI', 'MIN'] })
+    expect(gridiron(BATCH_2)).toEqual({ rows: ['MIN', 'NO', 'PHI'], cols: ['PRO_BOWL', 'BUF', 'LV'] })
+    expect(knockout(BATCH_2)).toEqual({ rows: ['LW', 'KO_WIN', 'BELLATOR'], cols: ['HOF', 'ONE', 'PRIDE'] })
   })
 
   for (const [game, get] of Object.entries(GAMES)) {
@@ -89,5 +117,24 @@ describe('answer checking', () => {
     // Additions count on shipped boards too.
     expect(nhlFitsOn(SHIPPED_DAY)(nhl('Bobby Orr'), 'CHI')).toBe(true)
     expect(mmaFitsOn(SHIPPED_DAY)(mma('Jon Jones'), 'SUB_WIN')).toBe(true)
+  })
+
+  it('takes the second batch\'s added answers on every board, folded into franchises', () => {
+    expect(nflFitsOn(SHIPPED_DAY)(nfl('Josh Gordon'), 'CLE')).toBe(true)
+    expect(nflFitsOn(BEFORE_BATCH_2)(nfl('Vinny Testaverde'), 'NE')).toBe(true)
+    expect(nhlFitsOn(SHIPPED_DAY)(nhl('Jose Theodore'), 'HART')).toBe(true)
+    expect(nflFitsOn(BATCH_2)(nfl('Steve Beuerlein'), 'LV')).toBe(true) // Los Angeles Raiders
+    expect(nflFitsOn(BATCH_2)(nfl('Mark Rypien'), 'LAR')).toBe(true) // St. Louis Rams
+    expect(nhlFitsOn(BATCH_2)(nhl('Andrew Brunette'), 'WPG')).toBe(true) // Atlanta Thrashers
+    expect(nhlFitsOn(BATCH_2)(nhl('Martin Gelinas'), 'COL')).toBe(true) // Quebec Nordiques
+  })
+
+  it('drops playoff-only stints from the second batch on, never on boards dealt before it', () => {
+    expect(nflFitsOn(BATCH_2)(nfl('Dalvin Cook'), 'BAL')).toBe(false)
+    expect(nflFitsOn(BEFORE_BATCH_2)(nfl('Dalvin Cook'), 'BAL')).toBe(true)
+    expect(nhlFitsOn(BATCH_2)(nhl('Mackenzie MacEachern'), 'CAR')).toBe(false)
+    expect(nhlFitsOn(BEFORE_BATCH_2)(nhl('Mackenzie MacEachern'), 'CAR')).toBe(true)
+    // A title counts for a player on injured reserve all season (Campbell, 2009 Saints).
+    expect(nflFitsOn(BATCH_2)(nfl('Dan Campbell'), 'SB_CHAMP')).toBe(true)
   })
 })

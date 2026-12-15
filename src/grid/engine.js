@@ -150,31 +150,40 @@ export function answerTimeline(eras, fits) {
   return { latest: current.answers, eraOf }
 }
 
-// A game's answer data over time. Era 0 is the shipped list; each correction
-// batch { from, corrections } starts a new era on its `from` date, applied on
-// top of the previous one and folded into franchises. A batch must start on a
-// day no time zone has reached when it ships (2+ days after the deploy), so a
-// board already dealt never changes: grids generate from the era of their date.
+// A game's answer data over time. Era 0 is the shipped list; each batch
+// { from, corrections, added } starts a new era on its `from` date: its
+// corrections apply on top of the previous era, its added answers join from
+// then on (and stay in every later era), and the whole list is folded into
+// franchises. A batch must start on a day no time zone has reached when it
+// ships (2+ days after the deploy), so a board already dealt never changes:
+// grids generate from the era of their date.
 export function answerEras(shipped, batches, franchises = {}) {
   const eras = [{ from: '', answers: shipped }]
   let current = shipped
-  for (const { from, corrections } of batches) {
+  for (const { from, corrections = {}, added = [] } of batches) {
     if (!(from > eras[eras.length - 1].from) || from < GRID_CUTOVER) {
       throw new Error(`correction batch ${from}: batches run in date order, from GRID_CUTOVER on`)
     }
-    current = correctedAnswers(current, corrections)
+    current = correctedAnswers(current, corrections, added)
     eras.push({ from, answers: withFranchises(current, franchises) })
   }
   return eras
 }
 
-// Applies verified corrections to a game's legacy answer list:
-// corrections = { [name]: { [field]: { add: [...], remove: [...] } } } and
-// added = whole new entries. Unknown names throw, so a typo can't slip by.
+// Applies verified corrections to a game's answer list:
+// corrections = { [name]: { [field]: { add: [...], remove: [...] } } } for
+// entries already listed, and added = whole new entries, appended. A correction
+// for an unknown name throws, so a typo can't slip by; so does an added name
+// that is already listed (or added twice), as search shows one entry per name.
 export function correctedAnswers(entries, corrections, added = []) {
   const known = new Set(entries.map(e => e.n))
   for (const name of Object.keys(corrections)) {
     if (!known.has(name)) throw new Error(`correction for unknown answer: ${name}`)
+  }
+  const listed = new Set(known)
+  for (const { n } of added) {
+    if (listed.has(n)) throw new Error(`added answer already listed: ${n}`)
+    listed.add(n)
   }
   const fixed = entries.map(e => {
     const fix = corrections[e.n]

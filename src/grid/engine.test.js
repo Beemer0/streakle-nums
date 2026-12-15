@@ -66,4 +66,49 @@ describe('grid engine', () => {
     expect(() => answerEras(shipped, [{ from: '2026-10-01', corrections: {} }])).toThrow(/2026-10-01/)
     expect(() => answerEras(shipped, [{ from: '2027-01-01', corrections: {} }, { from: '2026-12-01', corrections: {} }])).toThrow(/2026-12-01/)
   })
+
+  describe("a batch's added answers", () => {
+    const shipped = [{ n: 'X', t: ['NYG'] }, { n: 'Y', t: ['DAL'] }]
+    const first = { from: '2026-10-25', corrections: { X: { t: { add: ['DAL'] } } } }
+    const added = [{ n: 'Z', t: ['STL', 'NYG'] }]
+    const second = { from: '2027-03-01', added } // no corrections key: an additions-only batch
+    const franchises = { LAR: ['STL'] }
+    const fits = (p, c) => p.t.includes(c)
+
+    it('join the answers from their era on, folded into franchises like the rest', () => {
+      const eras = answerEras(shipped, [first, second], franchises)
+      expect(eras.map(e => e.answers.map(p => p.n))).toEqual([['X', 'Y'], ['X', 'Y'], ['X', 'Y', 'Z']])
+      expect(eras[2].answers[2].t).toEqual(['STL', 'NYG', 'LAR'])
+      expect(added[0].t).toEqual(['STL', 'NYG']) // the batch's own entry is left alone
+    })
+
+    it('leave every era before their batch exactly as it was', () => {
+      const eras = answerEras(shipped, [first, second], franchises)
+      expect(eras.slice(0, 2)).toEqual(answerEras(shipped, [first], franchises))
+      const { eraOf } = answerTimeline(eras, fits)
+      expect(eraOf('2027-02-28').cells('NYG', 'LAR')).toEqual([])
+      expect(eraOf('2027-03-01').cells('NYG', 'LAR').map(p => p.n)).toEqual(['Z'])
+    })
+
+    it('count on boards dealt before their batch (lenient checking)', () => {
+      const { latest, eraOf } = answerTimeline(answerEras(shipped, [first, second], franchises), fits)
+      const z = latest.find(p => p.n === 'Z')
+      expect(eraOf('2026-10-24').fits(z, 'LAR')).toBe(true)
+      expect(eraOf('2026-10-25').fits(z, 'NYG')).toBe(true)
+      expect(eraOf('2027-03-01').fits(z, 'LAR')).toBe(true)
+      expect(eraOf('2027-03-01').fits(z, 'DAL')).toBe(false)
+    })
+
+    it('can be corrected by a later batch', () => {
+      const eras = answerEras(shipped, [second, { from: '2027-04-01', corrections: { Z: { t: { add: ['DAL'] } } } }])
+      expect(eras[2].answers[2].t).toEqual(['STL', 'NYG', 'DAL'])
+    })
+
+    it('throw on a name already listed: in the bank, in the same batch or in an earlier one', () => {
+      expect(() => answerEras(shipped, [{ from: '2027-03-01', added: [{ n: 'X', t: ['GB'] }] }])).toThrow(/already listed: X/)
+      expect(() => answerEras(shipped, [{ from: '2027-03-01', added: [{ n: 'W', t: [] }, { n: 'W', t: ['GB'] }] }])).toThrow(/already listed: W/)
+      expect(() => answerEras(shipped, [second, { from: '2027-04-01', added: [{ n: 'Z', t: ['GB'] }] }])).toThrow(/already listed: Z/)
+      expect(() => correctedAnswers(shipped, {}, [{ n: 'Y', t: [] }])).toThrow(/already listed: Y/)
+    })
+  })
 })

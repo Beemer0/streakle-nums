@@ -4,7 +4,11 @@
 // days after the push). Answer checking uses every batch, staying lenient on
 // boards dealt from older data (see answerEras / answerTimeline in
 // ../grid/engine.js). Add a NEW batch for new fixes; never edit a shipped one.
+// A batch: { from, note, corrections, added } (corrections and added optional).
 // corrections: { [name]: { [field]: { add: [...], remove: [...] } } } — t teams, a awards.
+// added: whole new answers, { n, t, a, f } tagged as in data.js (relocated
+// codes folded by FRANCHISES like everyone else), each with a source comment.
+// They join from the batch's date; a name already listed, or added twice, throws.
 export const BATCHES = [
   {
     from: '2026-10-25',
@@ -158,5 +162,92 @@ export const BATCHES = [
       "Sam Darnold": { a: { add: ['SB_CHAMP'] } }, // https://en.wikipedia.org/wiki/Super_Bowl_LX
       "A.J. Brown": { t: { add: ['NE'] } }, // https://en.wikipedia.org/wiki/A._J._Brown
     },
+  },
+  {
+    from: '2026-12-19',
+    note: 'Audit F293: 69 missing answers (thin team pairs such as CLE x NE, BAL x NE and CLE x WAS, and every AP award, Super Bowl MVP and yards-title winner since 1990 the bank lacked) and 10 team fixes. Researched from Wikipedia stats tables and the official winner lists (2026-12-15), confirmed by two independent fact-checkers. A title counts for anyone on the roster that season, injured reserve included (Dan Campbell, XLIV), as the bank already counts it.',
+    corrections: {
+      "Dalvin Cook": { t: { remove: ['BAL'] } }, // https://en.wikipedia.org/wiki/Dalvin_Cook (BAL practice squad 2024-01-04: playoff games only)
+      "Devin Hester": { t: { remove: ['SEA'] } }, // https://en.wikipedia.org/wiki/Devin_Hester (signed 2017-01-03, after the regular season: playoff games only)
+      "Andy Dalton": { t: { add: ['ATL'] } }, // https://en.wikipedia.org/wiki/Andy_Dalton (2026: 2 ATL games)
+      "Keenan Allen": { t: { add: ['SF'] } }, // https://en.wikipedia.org/wiki/Keenan_Allen (2026: 5 SF games from 2026-11-15)
+      "Quenton Nelson": { t: { add: ['SEA'] } }, // https://en.wikipedia.org/wiki/Quenton_Nelson (traded 2026-10-27; 2 SEA games)
+      "Von Miller": { t: { add: ['NYG'] } }, // https://en.wikipedia.org/wiki/Von_Miller (claimed 2026-12-02; 2 NYG games)
+      "Justin Tucker": { t: { add: ['KC'] } }, // https://en.wikipedia.org/wiki/Justin_Tucker (2026: 2 KC games from 2026-12-03)
+      "Odell Beckham Jr.": { t: { add: ['MIN'] } }, // https://en.wikipedia.org/wiki/Odell_Beckham_Jr. (1 MIN game, 2026-11-09 vs BUF; ESPN game log agrees)
+      "Bobby Wagner": { t: { add: ['DET'] } }, // https://en.wikipedia.org/wiki/Bobby_Wagner (active roster 2026-12-11; 1 DET game)
+      "Isiah Pacheco": { t: { add: ['DET'] } }, // https://en.wikipedia.org/wiki/Isiah_Pacheco (activated 2026-12-12; 1 DET game)
+    },
+    added: [
+      { n: "Josh Gordon", t: ['CLE', 'NE', 'SEA', 'KC', 'TEN'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Josh_Gordon (credited with LIII)
+      { n: "Brian Hoyer", t: ['NE', 'ARI', 'CLE', 'HOU', 'CHI', 'SF', 'IND', 'LV'], a: ['SB_CHAMP'], f: 42 }, // https://en.wikipedia.org/wiki/Brian_Hoyer (PIT 2012: no games)
+      { n: "Jamie Collins", t: ['NE', 'CLE', 'DET'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 48 }, // https://en.wikipedia.org/wiki/Jamie_Collins_(American_football)
+      { n: "Robert Griffin III", t: ['WAS', 'CLE', 'BAL'], a: ['OROY', 'PRO_BOWL'], f: 68 }, // https://en.wikipedia.org/wiki/Robert_Griffin_III (2012 OROY)
+      { n: "Colt McCoy", t: ['CLE', 'SF', 'WAS', 'NYG', 'ARI'], a: [], f: 45 }, // https://en.wikipedia.org/wiki/Colt_McCoy
+      { n: "Jacoby Brissett", t: ['NE', 'IND', 'MIA', 'CLE', 'WAS', 'ARI', 'BAL'], a: ['SB_CHAMP'], f: 48 }, // https://en.wikipedia.org/wiki/Jacoby_Brissett (BAL: traded 2026-11-06, 4 games)
+      { n: "Kellen Winslow II", t: ['CLE', 'TB', 'NE', 'NYJ'], a: ['PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Kellen_Winslow_II (SEA 2012: released before the season)
+      { n: "Albert Haynesworth", t: ['TEN', 'WAS', 'NE', 'TB'], a: ['PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Albert_Haynesworth
+      { n: "Brandon Meriweather", t: ['NE', 'CHI', 'WAS', 'NYG'], a: ['PRO_BOWL'], f: 45 }, // https://en.wikipedia.org/wiki/Brandon_Meriweather
+      { n: "Steve Beuerlein", t: ['OAK', 'DAL', 'ARI', 'JAX', 'CAR', 'DEN'], a: ['SB_CHAMP', 'PRO_BOWL', 'PASS_TITLE'], f: 45 }, // https://en.wikipedia.org/wiki/Steve_Beuerlein (1999 yards leader; LA Raiders 1987-89 = OAK)
+      { n: "Haason Reddick", t: ['ARI', 'CAR', 'PHI', 'NYJ', 'TB'], a: ['PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Haason_Reddick
+      { n: "Ted Ginn Jr.", t: ['MIA', 'SF', 'CAR', 'ARI', 'NO', 'CHI'], a: [], f: 52 }, // https://en.wikipedia.org/wiki/Ted_Ginn_Jr.
+      { n: "Teddy Bridgewater", t: ['MIN', 'NO', 'CAR', 'DEN', 'MIA', 'DET', 'TB'], a: ['PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Teddy_Bridgewater (DET: 1 game in 2023; NYJ 2018: no games)
+      { n: "C.J. Anderson", t: ['DEN', 'CAR', 'LAR', 'DET'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 48 }, // https://en.wikipedia.org/wiki/C._J._Anderson (OAK 2018: waived without playing)
+      { n: "DeSean Jackson", t: ['PHI', 'WAS', 'TB', 'LAR', 'LV', 'BAL'], a: ['PRO_BOWL'], f: 78 }, // https://en.wikipedia.org/wiki/DeSean_Jackson (LV: 9 games in 2021)
+      { n: "Nnamdi Asomugha", t: ['OAK', 'PHI', 'SF'], a: ['PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Nnamdi_Asomugha
+      { n: "Nelson Agholor", t: ['PHI', 'LV', 'NE', 'BAL'], a: ['SB_CHAMP'], f: 45 }, // https://en.wikipedia.org/wiki/Nelson_Agholor
+      { n: "Doug Flutie", t: ['CHI', 'NE', 'BUF', 'SD'], a: ['PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Doug_Flutie (NFL teams only: USFL and CFL left out)
+      { n: "Mitchell Trubisky", t: ['CHI', 'BUF', 'PIT'], a: ['PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Mitchell_Trubisky (TEN 2026: no game yet)
+      { n: "Kyle Orton", t: ['CHI', 'DEN', 'KC', 'DAL', 'BUF'], a: [], f: 42 }, // https://en.wikipedia.org/wiki/Kyle_Orton
+      { n: "Jay Cutler", t: ['DEN', 'CHI', 'MIA'], a: ['PRO_BOWL'], f: 72 }, // https://en.wikipedia.org/wiki/Jay_Cutler
+      { n: "Brandon Marshall", t: ['DEN', 'MIA', 'CHI', 'NYJ', 'NYG', 'SEA'], a: ['PRO_BOWL'], f: 72 }, // https://en.wikipedia.org/wiki/Brandon_Marshall (the receiver; NO 2018: no games)
+      { n: "Montez Sweat", t: ['WAS', 'CHI'], a: ['PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Montez_Sweat
+      { n: "Rex Grossman", t: ['CHI', 'HOU', 'WAS'], a: [], f: 50 }, // https://en.wikipedia.org/wiki/Rex_Grossman (CLE 2014, ATL 2015: no games)
+      { n: "Jason Campbell", t: ['WAS', 'OAK', 'CHI', 'CLE', 'CIN'], a: [], f: 42 }, // https://en.wikipedia.org/wiki/Jason_Campbell
+      { n: "Mark Rypien", t: ['WAS', 'CLE', 'STL', 'PHI', 'IND'], a: ['SB_CHAMP', 'SB_MVP', 'PRO_BOWL'], f: 50 }, // https://en.wikipedia.org/wiki/Mark_Rypien (XXVI MVP; STL = St. Louis Rams 1995, 1997; ATL 1998, SEA 2002: no games)
+      { n: "Earnest Byner", t: ['CLE', 'WAS', 'BAL'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 45 }, // https://en.wikipedia.org/wiki/Earnest_Byner (XXVI as a player; old Browns = CLE, 1996-97 Ravens = BAL)
+      { n: "Terrelle Pryor", t: ['OAK', 'CLE', 'WAS', 'NYJ', 'BUF'], a: [], f: 50 }, // https://en.wikipedia.org/wiki/Terrelle_Pryor (SEA, KC, CIN, JAX: no games)
+      { n: "Tramon Williams", t: ['GB', 'CLE', 'ARI', 'BAL'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 45 }, // https://en.wikipedia.org/wiki/Tramon_Williams
+      { n: "Za'Darius Smith", t: ['BAL', 'GB', 'MIN', 'CLE', 'DET', 'PHI', 'ATL'], a: ['PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Za%27Darius_Smith (ATL: 11 games in 2026)
+      { n: "Jaire Alexander", t: ['GB', 'BAL'], a: ['PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Jaire_Alexander (BAL: 2 games in 2025; PHI: no games)
+      { n: "Greg Jennings", t: ['GB', 'MIN', 'MIA'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Greg_Jennings
+      { n: "Arik Armstead", t: ['SF', 'JAX'], a: [], f: 48 }, // https://en.wikipedia.org/wiki/Arik_Armstead
+      { n: "Calvin Ridley", t: ['ATL', 'JAX', 'TEN'], a: [], f: 65 }, // https://en.wikipedia.org/wiki/Calvin_Ridley
+      { n: "Vinny Testaverde", t: ['TB', 'CLE', 'BAL', 'NYJ', 'DAL', 'NE', 'CAR'], a: ['PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Vinny_Testaverde (1993-95 old Browns = CLE)
+      { n: "Matthew Judon", t: ['BAL', 'NE', 'ATL', 'MIA', 'BUF', 'SF'], a: ['PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Matthew_Judon (SF: 1 game, week 4 of 2026 vs DEN, in the text, not yet the stats table)
+      { n: "Danny Woodhead", t: ['NYJ', 'NE', 'SD', 'BAL'], a: [], f: 48 }, // https://en.wikipedia.org/wiki/Danny_Woodhead
+      { n: "Kyle Van Noy", t: ['DET', 'NE', 'MIA', 'LAC', 'BAL', 'MIN'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 45 }, // https://en.wikipedia.org/wiki/Kyle_Van_Noy (MIN: 13 games in 2026)
+      { n: "Willie McGinest", t: ['NE', 'CLE'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Willie_McGinest
+      { n: "Dan Campbell", t: ['NYG', 'DAL', 'DET'], a: ['SB_CHAMP'], f: 50 }, // https://en.wikipedia.org/wiki/Dan_Campbell (XLIV: on NO's injured reserve all 2009, credited like Chase Daniel and Rypien's XXII; no NO games, so no NO tag)
+      { n: "Bill Romanowski", t: ['SF', 'PHI', 'DEN', 'OAK'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Bill_Romanowski
+      { n: "Kerry Collins", t: ['CAR', 'NO', 'NYG', 'OAK', 'TEN', 'IND'], a: ['PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Kerry_Collins
+      { n: "Warren Moon", t: ['TEN', 'MIN', 'SEA', 'KC'], a: ['OPOY', 'PASS_TITLE', 'PRO_BOWL'], f: 78 }, // https://en.wikipedia.org/wiki/Warren_Moon (1990 OPOY, 1990-91 yards leader; Houston Oilers = TEN)
+      { n: "Rich Gannon", t: ['MIN', 'WAS', 'KC', 'OAK'], a: ['NFL_MVP', 'PASS_TITLE', 'PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Rich_Gannon (2002 MVP and yards leader)
+      { n: "Drew Bledsoe", t: ['NE', 'BUF', 'DAL'], a: ['SB_CHAMP', 'PASS_TITLE', 'PRO_BOWL'], f: 72 }, // https://en.wikipedia.org/wiki/Drew_Bledsoe (1994 yards leader)
+      { n: "Jeff George", t: ['IND', 'ATL', 'OAK', 'MIN', 'WAS'], a: ['PASS_TITLE'], f: 50 }, // https://en.wikipedia.org/wiki/Jeff_George (1997 yards leader; SEA 2002, CHI 2004: no games)
+      { n: "Michael Thomas", t: ['NO'], a: ['OPOY', 'PRO_BOWL'], f: 72 }, // https://en.wikipedia.org/wiki/Michael_Thomas_(wide_receiver,_born_1993) (2019 OPOY; the receiver)
+      { n: "Jaxon Smith-Njigba", t: ['SEA'], a: ['SB_CHAMP', 'OPOY', 'PRO_BOWL'], f: 80 }, // https://en.wikipedia.org/wiki/Jaxon_Smith-Njigba (2025 OPOY, LX champion)
+      { n: "Kenneth Walker III", t: ['SEA', 'KC'], a: ['SB_CHAMP', 'SB_MVP'], f: 70 }, // https://en.wikipedia.org/wiki/Kenneth_Walker_III (LX MVP; KC: 10 games in 2026)
+      { n: "Desmond Howard", t: ['WAS', 'JAX', 'GB', 'OAK', 'DET'], a: ['SB_CHAMP', 'SB_MVP', 'PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Desmond_Howard (XXXI MVP)
+      { n: "Ottis Anderson", t: ['ARI', 'NYG'], a: ['SB_CHAMP', 'SB_MVP', 'OROY', 'PRO_BOWL'], f: 52 }, // https://en.wikipedia.org/wiki/Ottis_Anderson (XXV MVP, 1979 OROY; St. Louis Cardinals = ARI)
+      { n: "Malcolm Smith", t: ['SEA', 'OAK', 'SF', 'JAX', 'DAL', 'CLE'], a: ['SB_CHAMP', 'SB_MVP'], f: 45 }, // https://en.wikipedia.org/wiki/Malcolm_Smith_(American_football) (XLVIII MVP; SF: 12 games in 2018)
+      { n: "Dexter Jackson", t: ['TB', 'ARI', 'CIN'], a: ['SB_CHAMP', 'SB_MVP'], f: 38 }, // https://en.wikipedia.org/wiki/Dexter_Jackson_(safety) (XXXVII MVP)
+      { n: "Eddie George", t: ['TEN', 'DAL'], a: ['OROY', 'PRO_BOWL'], f: 78 }, // https://en.wikipedia.org/wiki/Eddie_George (1996 OROY; Houston Oilers = TEN)
+      { n: "Percy Harvin", t: ['MIN', 'SEA', 'NYJ', 'BUF'], a: ['SB_CHAMP', 'OROY', 'PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Percy_Harvin (2009 OROY)
+      { n: "Eddie Lacy", t: ['GB', 'SEA'], a: ['OROY', 'PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Eddie_Lacy (2013 OROY)
+      { n: "Garrett Wilson", t: ['NYJ'], a: ['OROY'], f: 68 }, // https://en.wikipedia.org/wiki/Garrett_Wilson_(American_football) (2022 OROY)
+      { n: "Tetairoa McMillan", t: ['CAR'], a: ['OROY'], f: 60 }, // https://en.wikipedia.org/wiki/Tetairoa_McMillan (2025 OROY)
+      { n: "Cadillac Williams", t: ['TB', 'STL'], a: ['OROY'], f: 50 }, // https://en.wikipedia.org/wiki/Cadillac_Williams (2005 OROY; STL = 2011 St. Louis Rams)
+      { n: "Joey Bosa", t: ['SD', 'LAC', 'BUF'], a: ['DROY', 'PRO_BOWL'], f: 78 }, // https://en.wikipedia.org/wiki/Joey_Bosa (2016 DROY; SD 2016, LAC 2017-24)
+      { n: "Shawne Merriman", t: ['SD', 'BUF'], a: ['DROY', 'PRO_BOWL'], f: 68 }, // https://en.wikipedia.org/wiki/Shawne_Merriman (2005 DROY)
+      { n: "Simeon Rice", t: ['ARI', 'TB', 'DEN', 'IND'], a: ['SB_CHAMP', 'DROY', 'PRO_BOWL'], f: 60 }, // https://en.wikipedia.org/wiki/Simeon_Rice (1996 DROY; 2007: 6 DEN games, 2 IND)
+      { n: "Jonathan Vilma", t: ['NYJ', 'NO'], a: ['SB_CHAMP', 'DROY', 'PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Jonathan_Vilma (2004 DROY)
+      { n: "Will Anderson Jr.", t: ['HOU'], a: ['DROY', 'PRO_BOWL'], f: 72 }, // https://en.wikipedia.org/wiki/Will_Anderson_Jr. (2023 DROY)
+      { n: "Jared Verse", t: ['LAR', 'CLE'], a: ['DROY', 'PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Jared_Verse (2024 DROY; CLE: traded 2026-06-01, 12 games)
+      { n: "Bob Sanders", t: ['IND', 'SD'], a: ['SB_CHAMP', 'DPOY', 'PRO_BOWL'], f: 58 }, // https://en.wikipedia.org/wiki/Bob_Sanders (2007 DPOY)
+      { n: "James Cook", t: ['BUF'], a: ['RUSH_TITLE', 'PRO_BOWL'], f: 70 }, // https://en.wikipedia.org/wiki/James_Cook_III (2025 rushing-yards leader)
+      { n: "DeMeco Ryans", t: ['HOU', 'PHI'], a: ['DROY', 'PRO_BOWL'], f: 52 }, // https://en.wikipedia.org/wiki/DeMeco_Ryans (2006 DROY)
+      { n: "Brian Cushing", t: ['HOU'], a: ['DROY', 'PRO_BOWL'], f: 45 }, // https://en.wikipedia.org/wiki/Brian_Cushing (2009 DROY)
+    ],
   },
 ]
