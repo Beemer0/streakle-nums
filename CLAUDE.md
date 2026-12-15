@@ -52,6 +52,14 @@ puzzles every day; signed-in players build streaks.
 - `Home.jsx` (landing), `main.jsx` (entry: providers + render only), `App.jsx`
   (router + lazy-loaded routes + ErrorBoundary), `LoginPage.jsx`, `Archive.jsx`
   (past-puzzle modal), `UserMenu.jsx`, `PoolHistory.jsx` (`/pools`, below).
+  Google refuses sign-in inside social apps' built-in browsers (Instagram,
+  Facebook, Messenger, TikTok, Snapchat, LinkedIn, LINE, WeChat, Android
+  WebViews), so `LoginPage` shows those (`detectInAppBrowser` in
+  `inAppBrowser.js`, tested on real user agents) an "Open in your browser"
+  card instead: an Android `intent://` link, the app-menu steps elsewhere,
+  Copy link (a selected field when the clipboard is blocked), and Google's
+  button demoted to "anyway". Apps that open links in the system browser
+  (X, Gmail, Slack) are deliberately not matched.
 - `GameShell.jsx` (+ `.css`) frames every game page: top bar (← All games,
   Sign in / account menu), title, How to play / Archive, date, how-to panel
   (optional high-contrast switch), footer. A game passes `game` (its key in
@@ -82,7 +90,15 @@ puzzles every day; signed-in players build streaks.
   `mayHaveSession()` lets a guest's page render without waiting for the
   session read), `analytics.js` (strips
   the hash and OAuth params from Vercel Analytics URLs), `saveResult.js`, `useStreak.js`,
-  `streak.js`, `evaluate.js` (Wordle logic, tested), `a11y.js` (`clickableProps`),
+  `streak.js` (`streakStatus(results, today)`, the one streak rule Home,
+  the games and the Archive share: a streak lives until the end of the
+  first day it misses, so while today is unplayed it is the run ending
+  yesterday, `atRisk`; a loss today ends it. saveResult fires
+  `RESULT_SAVED` on window once a result is in the database, and
+  `useStreak` (user from `useAuth`) and Home re-read on it),
+  `DateLine.jsx` (every game's streak sits on GameShell's date line, live
+  day only: it arrives after the board, so a line of its own would push the
+  board down mid-play), `evaluate.js` (Wordle logic, tested), `a11y.js` (`clickableProps`),
   `AwardIcon.jsx`, `ErrorBoundary.jsx`, `validWords.txt` (~14.8k words).
 - Accessibility helpers (every game and pool page targets WCAG 2.2 AA; the
   `*.a11y.test.jsx` suites pin names, states, announcements and focus):
@@ -224,10 +240,11 @@ puzzles every day; signed-in players build streaks.
     height (`dvh`, `vh` fallback) minus fixed reserves (`ABOVE_BOARD` etc. in
     `Scramble.jsx`, which copy GameShell's 147px header — re-measure them if
     the header changes; the slack is ~5px). Short phones (≤760px tall) put
-    the streak, chips and timer on one row. Cells stop at 22px.
+    the chips and timer on one row. Cells stop at 22px.
   - Words: the board and keyboard are sized to fit under the header with no
-    room to spare, so nothing may sit between them; the streak shares the
-    date line (`DateLine`, live day only).
+    room to spare, so nothing may sit between them.
+  - Streaks in every game share the date line (`DateLine`): nothing that
+    arrives after the board may take height above it.
 
 ## Open items (as of 2026-12-15)
 Work happens in one session now; everything earlier is on `master`. The IDs
@@ -248,11 +265,6 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Streaks: show yesterday's streak as at risk until today is played,
-    refresh it after a win, and read the user from `useAuth` (F154, F280,
-    F181, F219).
-  - Google sign-in is blocked in Instagram/Facebook/Messenger/TikTok
-    browsers with no hint to open the page elsewhere (F313).
   - Grid answers: Gridiron and Faceoff miss famous answers (about 1
     Gridiron day in 11 has an obscure-only cell; needs correction batches
     that can add players, F293); search ignores accents and undotted
