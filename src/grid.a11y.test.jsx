@@ -49,8 +49,14 @@ const gridiron = await import('./gridiron/puzzle.js')
 const gridironData = await import('./gridiron/data.js')
 const knockout = await import('./knockout/puzzle.js')
 const knockoutData = await import('./knockout/data.js')
+const { createNameSearch } = await import('./grid/search.js')
+const { AKA: FACEOFF_AKA } = await import('./faceoff/aka.js')
+const { AKA: GRIDIRON_AKA } = await import('./gridiron/aka.js')
+const { AKA: KNOCKOUT_AKA } = await import('./knockout/aka.js')
 
 const TODAY = '2026-10-21'
+// Knockout lists the most famous fighters first; the other two keep the bank's order.
+const KO_ORDER = [...knockout.FIGHTERS].sort((a, b) => b.f - a.f)
 const USER = { id: 'u-1', email: 'player@example.com', user_metadata: {} }
 const KO_LABEL = { ...knockoutData.PROMOTIONS, ...knockoutData.WEIGHT_CLASSES, ...knockoutData.ACHIEVEMENTS }
 
@@ -63,6 +69,14 @@ const GAMES = [
     pool: faceoff.PLAYERS, puzzle: faceoff.getDailyPuzzle(TODAY), fits: faceoff.fitsOn(TODAY),
     label: (k) => faceoffData.AWARDS[k] || faceoffData.TEAMS[k] || k,
     score: (p) => Math.max(5, Math.round(100 - p.f)),
+    order: faceoff.PLAYERS, aka: FACEOFF_AKA,
+    // [typed, bank answer]: typed with accents the bank leaves out, without
+    // its dots, apostrophes or hyphens, or by nickname.
+    folded: [['Teemu Selänne', 'Teemu Selanne'], ['pk subban', 'P.K. Subban'], ['Ryan O’Reilly', "Ryan O'Reilly"],
+      ['st louis', 'Martin St. Louis'], ['marc andre', 'Marc-Andre Fleury'], ['the great one', 'Wayne Gretzky']],
+    // [typed, the player it spells whole]: ahead of names it only starts a
+    // word of ("bo " ends at a space; Bobby Orr's "Bobby" doesn't).
+    linesUp: ['bo ', 'Bo Horvat'],
   },
   {
     name: 'Gridiron', Game: GridironGame, grid: '.gridiron-grid', opt: 'gridiron-opt', list: 'Matching players',
@@ -71,6 +85,12 @@ const GAMES = [
     pool: gridiron.PLAYERS, puzzle: gridiron.getDailyPuzzle(TODAY), fits: gridiron.fitsOn(TODAY),
     label: (k) => gridironData.AWARDS[k] || gridironData.TEAMS[k] || k,
     score: (p) => Math.max(5, Math.round(100 - p.f)),
+    order: gridiron.PLAYERS, aka: GRIDIRON_AKA,
+    folded: [['tj watt', 'T.J. Watt'], ['Le’Veon Bell', "Le'Veon Bell"], ['ja marr chase', "Ja'Marr Chase"],
+      ['donta hightower', "Dont'a Hightower"], ['jones drew', 'Maurice Jones-Drew'], ['megatron', 'Calvin Johnson']],
+    // Matthew Stafford's "matthewstafford" starts with "matthews" too, but
+    // only by running on from "Matthew" into "Stafford".
+    linesUp: ['matthews', 'Clay Matthews'],
   },
   {
     name: 'Knockout', Game: KnockoutGame, grid: '.ko-grid', opt: 'ko-opt', list: 'Matching fighters',
@@ -79,6 +99,12 @@ const GAMES = [
     pool: knockout.FIGHTERS, puzzle: knockout.getDailyPuzzle(TODAY), fits: knockout.fitsOn(TODAY),
     label: (k) => KO_LABEL[k],
     score: (p) => Math.max(5, Math.min(100, Math.round(115 - p.f))),
+    order: KO_ORDER, aka: KNOCKOUT_AKA,
+    folded: [['Jan Błachowicz', 'Jan Blachowicz'], ['Jiří Procházka', 'Jiri Prochazka'], ['b.j. penn', 'BJ Penn'],
+      ['aj mckee', 'A.J. McKee'], ['georges st pierre', 'Georges St-Pierre'], ['bones', 'Jon Jones']],
+    // "a." is an initial: ahead of every more famous name with a word that
+    // only starts with "a".
+    linesUp: ['a.', 'A.J. McKee'],
   },
 ]
 
@@ -145,7 +171,10 @@ for (const g of GAMES) {
   const fitsCell = (p, r, c) => g.fits(p, g.puzzle.rows[r]) && g.fits(p, g.puzzle.cols[c])
   const rightFor = (r, c) => g.pool.find(p => fitsCell(p, r, c))
   const wrongFor = (r, c) => g.pool.find(p => !fitsCell(p, r, c))
-  const hitsFor = (q) => g.pool.filter(o => o.n.toLowerCase().includes(q.toLowerCase()))
+  // Everyone a search finds, in the order the page lists them (the same
+  // shared search, over the same answers and nicknames).
+  const finder = createNameSearch(g.order, g.aka)
+  const hitsFor = (q) => finder.find(q)
   // A right answer whose full name finds him alone.
   const loneFor = (r, c) => g.pool.find(p => fitsCell(p, r, c) && hitsFor(p.n).length === 1)
   // A right answer and one word of his name that also finds 1-7 others, so
@@ -163,15 +192,11 @@ for (const g of GAMES) {
     copy.querySelectorAll('.sr-only').forEach(el => el.remove())
     return copy.textContent
   }
-  // A full board: nine different players, each one a single, unambiguous
-  // match among the at most 8 shown for its full name (found by backtracking;
-  // the puzzle module guarantees a 9-answer solution exists).
+  // A full board: nine different players, each one listed among the at most
+  // 8 shown for its full name (found by backtracking; the puzzle module
+  // guarantees a 9-answer solution exists).
   function solution() {
-    const findable = (p) => {
-      const q = p.n.toLowerCase()
-      const hits = g.pool.filter(o => o.n.toLowerCase().includes(q))
-      return hits.length <= 8 && hits.filter(o => o.n === p.n).length === 1
-    }
+    const findable = (p) => hitsFor(p.n).slice(0, 8).some(o => o.n === p.n)
     const options = Array.from({ length: 9 }, (_, i) =>
       g.pool.filter(p => fitsCell(p, Math.floor(i / 3), i % 3) && findable(p)))
     const picked = []
@@ -462,6 +487,76 @@ for (const g of GAMES) {
       await tick(800)
       expect(spoken()).toContain(`${names.length} ${names.length === 1 ? 'match' : 'matches'} shown`)
       expect(host.textContent).toContain('8 guesses left')
+    })
+
+    // A phone types curly apostrophes, players leave out dots and hyphens or
+    // type the accents the bank leaves out: all of it found nobody (audit F8).
+    it('finds an answer typed with or without its accents, dots, apostrophes, hyphens or spaces, or by nickname', async () => {
+      await mount(g.Game)
+      await openCell(0, 0)
+      for (const [typed, name] of g.folded) {
+        await type(typed)
+        expect(rows().map(rowName), typed).toContain(name)
+        if (g.showsNone) expect(panelText()).not.toContain(g.none)
+      }
+      await tick(800)
+      const n = rows().length
+      expect(spoken()).toContain(`${n} ${n === 1 ? 'match' : 'matches'} shown`)
+      expect(spoken()).not.toContain(g.none)
+
+      // The match shows, and picks, the bank's own name.
+      const [typed, name] = g.folded[g.folded.length - 1]
+      await type(typed)
+      await click(rows().find(row => rowName(row) === name))
+      expect(input().value).toBe(name)
+      expect(focused()).toBe(button(g.submit))
+      expect(focused().textContent).toContain(name)
+    })
+
+    it('says a player is already on the board when a search spells him without spaces or capitals', async () => {
+      await mount(g.Game)
+      const placed = loneFor(0, 0)
+      await answer(0, 0, placed)
+      await openCell(1, 1)
+      await type(placed.n.replace(/[^A-Za-z]/g, '').toUpperCase())
+      expect(rows()).toHaveLength(0)
+      if (g.showsNone) expect(panelText()).toContain(`${placed.n} is already on the board`)
+      await tick(800)
+      expect(spoken()).toContain(`${placed.n} is already on the board`)
+      expect(spoken()).not.toContain(g.none)
+    })
+
+    it('lists the names that start with the search, or have a surname that does, before those it is only inside of', async () => {
+      await mount(g.Game)
+      await openCell(0, 0)
+      await type('le')
+      const names = rows().map(rowName)
+      const atStart = (n) => n.toLowerCase().split(/[^a-z]+/).some(w => w.startsWith('le'))
+      const groups = names.map(n => (atStart(n) ? 0 : 1))
+      expect(names).toHaveLength(8)
+      expect(groups[0]).toBe(0)
+      expect(groups).toEqual([...groups].sort((a, b) => a - b))
+      // Within a group, the page's own order (Knockout's most famous first).
+      const at = names.map(n => g.order.findIndex(p => p.n === n))
+      for (let i = 1; i < names.length; i++) {
+        if (groups[i] === groups[i - 1]) expect(at[i]).toBeGreaterThan(at[i - 1])
+      }
+    })
+
+    // Folding drops the gaps between words, so a search can run on from one
+    // word into the next; a name it spells whole comes first, as Enter picks
+    // the first match.
+    it('lists the player a search spells whole first, so Enter picks him', async () => {
+      await mount(g.Game)
+      await openCell(0, 0)
+      const [typed, name] = g.linesUp
+      await type(typed)
+      expect(rows().length).toBeGreaterThan(1)
+      expect(rowName(rows()[0])).toBe(name)
+      await press(input(), 'Enter')
+      expect(input().value).toBe(name)
+      expect(focused()).toBe(button(g.submit))
+      expect(focused().textContent).toContain(name)
     })
 
     it('moves focus to the result when the last guess ends the game', async () => {

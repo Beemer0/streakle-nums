@@ -13,6 +13,8 @@ import { useSeo, PAGE_SEO } from './seo';
 import { slotHoldsLaterDay } from './checkpointSlot';
 import { TEAMS, AWARDS, NHL_LOGO } from './faceoff/data';
 import { PLAYERS, getDailyPuzzle, fitsOn } from './faceoff/puzzle';
+import { AKA } from './faceoff/aka';
+import { createNameSearch } from './grid/search';
 
 function formatDate(dateStr) {
   let d = new Date();
@@ -76,9 +78,13 @@ const FRESH_BOARD = { cells: {}, left: MAX_GUESSES, totalScore: 0, won: false, g
 const COUNT_DELAY_MS = 700;
 const guessesText = (n) => `${n} ${n === 1 ? 'guess' : 'guesses'} remaining`;
 
+// Every name and nickname folded once (no case, accents or punctuation).
+const SEARCH = createNameSearch(PLAYERS, AKA);
+const MAX_MATCHES = 8;
+
 // The players already on the board whose names a search matches. They are
 // never offered again, so a search that finds only them says so.
-const placedMatching = (cells, q) => Object.values(cells).map(v => v.player.n).filter(n => n.toLowerCase().includes(q));
+const placedMatching = (cells, q) => Object.values(cells).map(v => v.player.n).filter(n => SEARCH.matches(n, q));
 const alreadyText = (names) => names.length === 1
   ? `${names[0]} is already on the board`
   : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are already on the board`;
@@ -255,13 +261,12 @@ function FaceoffBoard({ seedDate, isToday }) {
     setListHidden(false);
     clearTimeout(countTimer.current);
     if (val.length < 2) { setSuggestions([]); return; }
-    const q = val.toLowerCase();
     // Each player is used once: nobody already on the board is offered.
     const used = new Set(Object.values(cells).map(v => v.player.n));
-    const matches = PLAYERS.filter(p => p.n.toLowerCase().includes(q) && !used.has(p.n)).slice(0, 8);
+    const matches = SEARCH.find(val, { exclude: used, limit: MAX_MATCHES });
     setSuggestions(matches);
     const n = matches.length;
-    const placed = placedMatching(cells, q);
+    const placed = placedMatching(cells, val);
     const none = placed.length ? alreadyText(placed) : 'No player found';
     countTimer.current = setTimeout(() => announce(n ? `${n} ${n === 1 ? 'match' : 'matches'} shown` : none), COUNT_DELAY_MS);
   };
@@ -377,7 +382,7 @@ function FaceoffBoard({ seedDate, isToday }) {
 
   // Under a search that lists nobody: either nobody matches, or only players
   // already on the board do.
-  const placedHits = placedMatching(cells, query.toLowerCase());
+  const placedHits = placedMatching(cells, query);
   const noMatchText = placedHits.length ? alreadyText(placedHits) : 'No player found';
 
   return (

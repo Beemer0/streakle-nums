@@ -13,6 +13,8 @@ import { useSeo, PAGE_SEO } from './seo';
 import { slotHoldsLaterDay } from './checkpointSlot';
 import { PROMOTIONS, WEIGHT_CLASSES, ACHIEVEMENTS } from './knockout/data';
 import { FIGHTERS, getDailyPuzzle, fitsOn } from './knockout/puzzle';
+import { AKA } from './knockout/aka';
+import { createNameSearch } from './grid/search';
 
 // ── Categories ───────────────────────────────────────────────────────────────
 
@@ -106,9 +108,14 @@ function boardFrom(cp) {
 const COUNT_DELAY_MS = 700;
 const guessesText = (n) => `${n} ${n === 1 ? 'guess' : 'guesses'} remaining`;
 
+// Every name and nickname folded once (no case, accents or punctuation),
+// most famous first, so each group of matches lists them that way.
+const SEARCH = createNameSearch([...FIGHTERS].sort((a, b) => b.f - a.f), AKA);
+const MAX_MATCHES = 8;
+
 // The fighters already on the board whose names a search matches. They are
 // never offered again, so a search that finds only them says so.
-const placedMatching = (cells, q) => Object.values(cells).map(c => c.player.n).filter(n => n.toLowerCase().includes(q));
+const placedMatching = (cells, q) => Object.values(cells).map(c => c.player.n).filter(n => SEARCH.matches(n, q));
 const alreadyText = (names) => names.length === 1
   ? `${names[0]} is already on the board`
   : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are already on the board`;
@@ -245,16 +252,12 @@ export default function KnockoutGame() {
     setListHidden(false);
     clearTimeout(countTimer.current);
     if (!val.trim()) { setSuggestions([]); return; }
-    const q = val.toLowerCase();
     // Each fighter is used once: nobody already on the board is offered.
     const used = new Set(Object.values(cells).map(c => c.player.n));
-    const results = FIGHTERS
-      .filter(f => f.n.toLowerCase().includes(q) && !used.has(f.n))
-      .sort((a,b) => b.f - a.f)
-      .slice(0, 8);
+    const results = SEARCH.find(val, { exclude: used, limit: MAX_MATCHES });
     setSuggestions(results);
     const n = results.length;
-    const placed = placedMatching(cells, q);
+    const placed = placedMatching(cells, val);
     const none = placed.length ? alreadyText(placed) : 'No fighter found';
     countTimer.current = setTimeout(() => announce(n ? `${n} ${n === 1 ? 'match' : 'matches'} shown` : none), COUNT_DELAY_MS);
   }
