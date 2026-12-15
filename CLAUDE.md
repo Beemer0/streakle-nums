@@ -209,6 +209,14 @@ puzzles every day; signed-in players build streaks.
   then each batch from its `from`). Pages check answers with
   `fitsOn(boardDate)`: the current data, or whatever the data the board was
   dealt from accepted — so a correction never makes a dealt board harder.
+  Search (`src/grid/search.js`, `createNameSearch`, built once per page)
+  compares folded names (no case, accents, ł/ø/ß…, dots, apostrophes, hyphens
+  or spaces: "tj watt", "Selänne", "O’Reilly" all find the bank's spelling)
+  and lists matches that line up with the name's words first ("matthews" →
+  Clay Matthews before Matthew Stafford), then other word starts, then
+  inside-word ones; a match running from inside one word into the next is
+  none. Each game's `aka.js` adds a few famous nicknames (from their start, 4+
+  letters or whole) — never one another answer also goes by.
   Search never offers a player already on the board, and one re-submitted
   anyway costs no guess. Result cards show the plain total (a board's best
   possible total varies from day to day).
@@ -217,7 +225,11 @@ puzzles every day; signed-in players build streaks.
   code-less predecessors like the North Stars are corrections adding the
   successor). To fix answer data, add a NEW batch to `corrections.js` (never
   edit `data.js` or a shipped batch), each fix with a source, `from` a day no
-  time zone has reached (2+ days after the push). Then run
+  time zone has reached (2+ days after the push). A batch can also add whole
+  new answers (`added`; a name already listed throws); they count on every
+  board at once but change generation only from `from`. Tagging rules: a
+  team needs a regular-season game (playoff-only stints are removed); a title
+  counts for anyone on that season's roster, injured reserve included. Then run
   `node scripts/check-faceoff.mjs [Faceoff|Gridiron|Knockout]` — it imports the
   real modules (nothing to keep in sync) and fails on any fallback grid,
   unsolvable board, repeat within 365 days from the cutover (2025–2030), or a
@@ -265,10 +277,9 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Grid answers: Gridiron and Faceoff miss famous answers (about 1
-    Gridiron day in 11 has an obscure-only cell; needs correction batches
-    that can add players, F293); search ignores accents and undotted
-    initials (F8).
+  - Grid answers: after the 2026-12-19 batches, Gridiron's CHI × CLE and
+    DAL × KC still have only fame-42 answers (7 days in 2027; no famous
+    player fits); an accept rule could stop dealing them (F293).
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched
