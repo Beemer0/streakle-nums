@@ -14,12 +14,13 @@ const NEW_DAY = '2026-10-25'
 // Gridiron's and Faceoff's second correction batch (audit F293) starts here.
 const BATCH_2 = '2026-12-19'
 const BEFORE_BATCH_2 = '2026-12-18'
-// Gridiron's third batch (more of F293) starts here; it changes no board
-// before 2027-01-15.
+// Gridiron's and Faceoff's third batches (more of F293) start here; they
+// change no board before 2027-01-15 and 2027-01-27 respectively.
 const BATCH_3 = '2026-12-20'
-// Its fourth (Eric Weddle) starts here; it changes no board before 2027-05-13.
+// Gridiron's fourth (Eric Weddle) starts here; it changes no board before
+// 2027-05-13.
 const BATCH_4 = '2026-12-21'
-// Its fifth (Griffen, Mac Jones, Ingram) starts here; it changes no board
+// Gridiron's fifth (Griffen, Mac Jones, Ingram) starts here; it changes no board
 // before 2027-02-12.
 const BATCH_5 = '2026-12-22'
 // Gridiron stops dealing ARI x CLE and CHI x TB from here; that changes no
@@ -95,9 +96,11 @@ describe('grids from the cutover', () => {
     expect(knockout(BATCH_2)).toEqual({ rows: ['LW', 'KO_WIN', 'BELLATOR'], cols: ['HOF', 'ONE', 'PRIDE'] })
   })
 
-  it("the third batch's first day, and the first board it changes", () => {
+  it("the third batches' first day, and the first board each changes", () => {
     expect(gridiron(BATCH_3)).toEqual({ rows: ['DET', 'SF', 'LAC'], cols: ['LV', 'PRO_BOWL', 'MIA'] })
     expect(gridiron('2027-01-15')).toEqual({ rows: ['RUSH_TITLE', 'PRO_BOWL', 'IND'], cols: ['OPOY', 'KC', 'TEN'] })
+    expect(faceoff(BATCH_3)).toEqual({ rows: ['DET', 'VAN', 'NJD'], cols: ['NYI', 'ALL_STAR', 'NYR'] })
+    expect(faceoff('2027-01-27')).toEqual({ rows: ['FLA', 'ALL_STAR', 'ART_ROSS'], cols: ['LAK', 'PIT', 'CONN_SMYTHE'] })
   })
 
   // Also the last day before the fifth batch, so it stays as dealt.
@@ -200,7 +203,7 @@ describe('answer checking', () => {
     expect(nflFitsOn(BATCH_2)(nfl('Dan Campbell'), 'SB_CHAMP')).toBe(true)
   })
 
-  it("takes the third batch's added answers on every board, folded into franchises", () => {
+  it("takes Gridiron's third batch's added answers on every board, folded into franchises", () => {
     expect(nflFitsOn(SHIPPED_DAY)(nfl('Jim McMahon'), 'GB')).toBe(true)
     expect(nflFitsOn(BATCH_3)(nfl('Jim McMahon'), 'LAC')).toBe(true) // San Diego Chargers
     expect(nflFitsOn(BATCH_3)(nfl('Jim McMahon'), 'CLE')).toBe(false) // 1995 roster, no games
@@ -226,5 +229,14 @@ describe('answer checking', () => {
     // 2021: 6 games for Pittsburgh, traded, then 9 for Kansas City.
     expect(nflFitsOn(BATCH_5)(nfl('Melvin Ingram'), 'KC')).toBe(true)
     expect(nflFitsOn(BATCH_5)(nfl('Melvin Ingram'), 'LAC')).toBe(true)
+  })
+
+  it("takes Faceoff's third batch's added answers on every board", () => {
+    expect(nhlFitsOn(SHIPPED_DAY)(nhl('Dmitry Orlov'), 'SJS')).toBe(true)
+    expect(nhlFitsOn(BATCH_3)(nhl('Al Iafrate'), 'WSH')).toBe(true)
+    expect(nhlFitsOn(BATCH_2)(nhl('Olli Jokinen'), 'WPG')).toBe(true)
+    expect(nhlFitsOn(BATCH_3)(nhl('Olli Jokinen'), 'ARI')).toBe(true) // Phoenix Coyotes
+    expect(nhlFitsOn(BATCH_3)(nhl('Scott Mellanby'), 'WPG')).toBe(true) // Atlanta Thrashers
+    expect(nhlFitsOn(BATCH_3)(nhl('Scott Mellanby'), 'FLA')).toBe(true)
   })
 })

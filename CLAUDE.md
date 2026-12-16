@@ -287,10 +287,13 @@ Work happens in one session now; everything earlier is on `master`. The IDs
 - **Code backlog:**
   - Grid answers (F293): with ARI × CLE and CHI × TB stopped from
     2026-12-23, no Gridiron board from 2026-12-20 through 2030 has a square
-    whose best answer is fame 50 or under. Faceoff still has 8 such days
-    through 2027 (43 through 2030): SJS × WSH, CBJ × NJD, VAN × VGK and
-    FLA × WPG, best answers 46–50. Fix them with a Faceoff batch adding a
-    well-known fit, or give Faceoff its own `UNDEALT_PAIRS`.
+    whose best answer is fame 50 or under. Faceoff's 2026-12-20 batch fixed
+    SJS × WSH and FLA × WPG; Faceoff still has 4 such days through 2027 (17
+    through 2030), all CBJ × NJD (best David Clarkson, 46) or VAN × VGK
+    (Tanner Pearson, 50). Nobody better fits either (everyone with games
+    for both clubs was checked). Faceoff has no `UNDEALT_PAIRS` yet:
+    CBJ × NJD meets Gridiron's rule (all fame 48 or under); stopping
+    VAN × VGK as well would mean widening it to 50.
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched

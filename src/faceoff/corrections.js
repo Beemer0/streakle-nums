@@ -291,4 +291,14 @@ export const BATCHES = [
       { n: "Rick Meagher", t: ['MTL', 'HFD', 'NJD', 'STL'], a: ['SELKE'], f: 28 }, // https://api-web.nhle.com/v1/player/8449535/landing (1990 Selke)
     ],
   },
+  {
+    from: '2026-12-20',
+    note: 'Audit F293, part 3: Dmitry Orlov and Al Iafrate for SJS x WSH (its best answer was Scott Hannan, 48), Olli Jokinen and Scott Mellanby for FLA x WPG (Nate Schmidt, 48). Every player with regular-season games for both clubs of each pair was listed from the NHL stats API (2026-12-16) and the picks confirmed by three independent fact-checkers. CBJ x NJD (best David Clarkson, 46) and VAN x VGK (Tanner Pearson, 50) have no better fit.',
+    added: [
+      { n: "Dmitry Orlov", t: ['WSH', 'BOS', 'CAR', 'SJS'], a: ['SC_CHAMP'], f: 55 }, // https://api-web.nhle.com/v1/player/8475200/landing (2018 Cup; WSH to BOS at the 2023 deadline; SJS from 2025-26, so a later move needs a new batch)
+      { n: "Al Iafrate", t: ['TOR', 'WSH', 'BOS', 'SJS'], a: ['ALL_STAR'], f: 58 }, // https://api-web.nhle.com/v1/player/8448124/landing (ASG 1988, 1990, 1993, 1994; signed with CAR in 1998, retired before playing)
+      { n: "Olli Jokinen", t: ['LAK', 'NYI', 'FLA', 'PHX', 'CGY', 'NYR', 'WPG', 'NSH', 'TOR', 'STL'], a: ['ALL_STAR'], f: 62 }, // https://api-web.nhle.com/v1/player/8466140/landing (FLA 2000-08, WPG 2012-14; ASG 2003, replacing the injured Mats Sundin)
+      { n: "Scott Mellanby", t: ['PHI', 'EDM', 'FLA', 'STL', 'ATL'], a: ['ALL_STAR'], f: 58 }, // https://api-web.nhle.com/v1/player/8449545/landing (ATL = Thrashers 2005-07; ASG 1996)
+    ],
+  },
 ]
