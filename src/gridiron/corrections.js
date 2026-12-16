@@ -268,4 +268,13 @@ export const BATCHES = [
       { n: "Eric Weddle", t: ['SD', 'BAL', 'LAR'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Eric_Weddle (SD = 2007-15 San Diego Chargers; LAR: 16 games in 2019; LVI: back from retirement for the 2021 playoffs only, on the roster and started the game)
     ],
   },
+  {
+    from: '2026-12-22',
+    note: 'Audit F293, part 5: Everson Griffen for DAL x DET (its best answer was Dan Campbell, 50), Mac Jones for JAX x SF (Arik Armstead, 48) and Melvin Ingram for KC x LAC (Marquez Valdes-Scantling, 50). Games from the Wikipedia and NFL.com stats tables (2026-12-15), confirmed by three independent fact-checkers.',
+    added: [
+      { n: "Everson Griffen", t: ['MIN', 'DAL', 'DET'], a: ['PRO_BOWL'], f: 55 }, // https://en.wikipedia.org/wiki/Everson_Griffen (2020: 7 DAL games, traded 2020-10-27, then 7 DET games; MIN 2010-19 and 2021; unsigned since)
+      { n: "Mac Jones", t: ['NE', 'JAX', 'SF'], a: ['PRO_BOWL'], f: 52 }, // https://en.wikipedia.org/wiki/Mac_Jones (2021 Pro Bowl as an AFC replacement; JAX: 10 games in 2024; SF from 2025, on its 2026 roster, so a title in LXI would need a later batch)
+      { n: "Melvin Ingram", t: ['SD', 'LAC', 'PIT', 'KC', 'MIA'], a: ['PRO_BOWL'], f: 52 }, // https://en.wikipedia.org/wiki/Melvin_Ingram (SD = 2012-16 San Diego Chargers, LAC 2017-20; 2021: 6 PIT games, traded 2021-11-02, then 9 KC games; MIA 2022-23)
+    ],
+  },
 ]

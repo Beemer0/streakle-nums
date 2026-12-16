@@ -19,6 +19,9 @@ const BEFORE_BATCH_2 = '2026-12-18'
 const BATCH_3 = '2026-12-20'
 // Its fourth (Eric Weddle) starts here; it changes no board before 2027-05-13.
 const BATCH_4 = '2026-12-21'
+// Its fifth (Griffen, Mac Jones, Ingram) starts here; it changes no board
+// before 2027-02-12.
+const BATCH_5 = '2026-12-22'
 const nhl = (name) => NHL.find(p => p.n === name)
 const nfl = (name) => NFL.find(p => p.n === name)
 const mma = (name) => MMA.find(f => f.n === name)
@@ -94,9 +97,15 @@ describe('grids from the cutover', () => {
     expect(gridiron('2027-01-15')).toEqual({ rows: ['RUSH_TITLE', 'PRO_BOWL', 'IND'], cols: ['OPOY', 'KC', 'TEN'] })
   })
 
+  // Also the last day before the fifth batch, so it stays as dealt.
   it("the fourth batch's first day, and the first board it changes", () => {
     expect(gridiron(BATCH_4)).toEqual({ rows: ['DET', 'HOU', 'ATL'], cols: ['LV', 'SB_CHAMP', 'BUF'] })
     expect(gridiron('2027-05-13')).toEqual({ rows: ['PHI', 'NE', 'LAC'], cols: ['NO', 'LAR', 'SB_CHAMP'] })
+  })
+
+  it("the fifth batch's first day, and the first board it changes", () => {
+    expect(gridiron(BATCH_5)).toEqual({ rows: ['TEN', 'JAX', 'LAR'], cols: ['SB_CHAMP', 'SF', 'TB'] })
+    expect(gridiron('2027-02-12')).toEqual({ rows: ['PIT', 'NO', 'SB_CHAMP'], cols: ['BAL', 'LAC', 'CHI'] })
   })
 
   for (const [game, get] of Object.entries(GAMES)) {
@@ -194,5 +203,16 @@ describe('answer checking', () => {
     expect(nflFitsOn(BATCH_4)(nfl('Eric Weddle'), 'LAC')).toBe(true) // San Diego Chargers
     // LVI: back for the 2021 playoffs only, on the roster (LAR from 2019's games).
     expect(nflFitsOn(BATCH_4)(nfl('Eric Weddle'), 'SB_CHAMP')).toBe(true)
+  })
+
+  it("takes the fifth batch's added answers on every board", () => {
+    // 2020: 7 games for Dallas, traded, then 7 for Detroit.
+    expect(nflFitsOn(SHIPPED_DAY)(nfl('Everson Griffen'), 'DAL')).toBe(true)
+    expect(nflFitsOn(BATCH_5)(nfl('Everson Griffen'), 'DET')).toBe(true)
+    expect(nflFitsOn(BATCH_4)(nfl('Mac Jones'), 'JAX')).toBe(true)
+    expect(nflFitsOn(BATCH_5)(nfl('Mac Jones'), 'SF')).toBe(true)
+    // 2021: 6 games for Pittsburgh, traded, then 9 for Kansas City.
+    expect(nflFitsOn(BATCH_5)(nfl('Melvin Ingram'), 'KC')).toBe(true)
+    expect(nflFitsOn(BATCH_5)(nfl('Melvin Ingram'), 'LAC')).toBe(true)
   })
 })

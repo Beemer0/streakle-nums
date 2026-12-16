@@ -283,17 +283,13 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Grid answers (F293, after the 2026-12-21 batch): from 2026-12-20
-    through 2027, 18 of 377 Gridiron days still deal a pair whose best
-    answer is fame 48–50 — DAL × DET (8 days), ARI × CLE (4), CHI × TB (3,
-    Brian Griese already added), JAX × SF (2), KC × LAC (1). Candidates a
-    research pass found but no batch has verified: Everson Griffen or Rodney
-    Peete (DAL × DET), Mac Jones (JAX × SF), Melvin Ingram (KC × LAC), Chris
-    Chandler (CHI × TB, ~50 only), Phil Dawson (ARI × CLE, ~50 only; the
-    pass found nothing higher there). Roy Williams the receiver was left
-    out (fame 48, and a 5-Pro-Bowl DAL/CIN safety shares the name).
-    Stopping a pair instead would mean widening `UNDEALT_PAIRS`' fame-42
-    rule.
+  - Grid answers (F293, after the 2026-12-22 batch): from 2026-12-20
+    through 2027, 7 of 377 Gridiron days still deal a pair whose best
+    answer is fame 48 — ARI × CLE (4 days, Jacoby Brissett) and CHI × TB
+    (3, Brian Griese); through 2030, 11 and 17 days. A research pass found
+    no well-known fit for either (unverified: Phil Dawson for ARI × CLE,
+    Chris Chandler for CHI × TB, both ~50). Stopping them instead would
+    mean widening `UNDEALT_PAIRS`' fame-42 rule.
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched
