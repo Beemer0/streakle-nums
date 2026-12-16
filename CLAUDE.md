@@ -283,10 +283,13 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Grid answers (F293, after the 2026-12-19 batches): Gridiron pairs still
-    dealt with a best answer of 45–50 lack famous fits the bank misses — Jim
-    McMahon (ARI × GB), Brian Griese (CHI × TB), Jimmy Smith (DAL × JAX),
-    Chandler Jones (ARI × NE), Carson Wentz (IND × WAS). A new batch.
+  - Grid answers (F293, after the 2026-12-20 batch): from then through 2027,
+    24 of 377 Gridiron days still deal a pair whose best answer is fame
+    48–50 — DAL × DET (8 days), BAL × LAC (6), ARI × CLE (4), CHI × TB (3,
+    Brian Griese already added), JAX × SF (2), KC × LAC (1). Roy Williams
+    (the receiver; a Cowboys safety shares the name) for DAL × DET and Eric
+    Weddle for BAL × LAC look like misses, to research. Stopping one of
+    these pairs instead would mean widening `UNDEALT_PAIRS`' fame-42 rule.
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched

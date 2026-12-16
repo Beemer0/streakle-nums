@@ -250,4 +250,15 @@ export const BATCHES = [
       { n: "Brian Cushing", t: ['HOU'], a: ['DROY', 'PRO_BOWL'], f: 45 }, // https://en.wikipedia.org/wiki/Brian_Cushing (2009 DROY)
     ],
   },
+  {
+    from: '2026-12-20',
+    note: 'Audit F293, part 3: 5 answers for team pairs still dealt whose best answer was fame 45-50. Lifts ARI x GB, DAL x JAX, ARI x NE and IND x WAS above 60, CHI x TB only to 48 (Brian Griese, its best fit found). Games from the Wikipedia and NFL.com stats tables (2026-12-15), confirmed by three independent fact-checkers (teams, awards, fit with the bank).',
+    added: [
+      { n: "Jim McMahon", t: ['CHI', 'SD', 'PHI', 'MIN', 'ARI', 'GB'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Jim_McMahon (XX with CHI, XXXI as GB's backup; SD = 1989 San Diego Chargers; ARI: 2 games in 1994; CLE 1995: on the roster, no games)
+      { n: "Brian Griese", t: ['DEN', 'MIA', 'TB', 'CHI'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 48 }, // https://en.wikipedia.org/wiki/Brian_Griese (XXXIII as Elway's rookie backup, 1 game in 1998; TB 2004-05 and 2008)
+      { n: "Jimmy Smith", t: ['DAL', 'JAX'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Jimmy_Smith_(wide_receiver) (the receiver; DAL: 7 games in 1992, XXVII as a rookie; PHI 1994: released in camp, no games)
+      { n: "Chandler Jones", t: ['NE', 'ARI', 'LV'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 68 }, // https://en.wikipedia.org/wiki/Chandler_Jones (XLIX with NE; LV: 15 games in 2022)
+      { n: "Carson Wentz", t: ['PHI', 'IND', 'WAS', 'LAR', 'KC', 'MIN'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Carson_Wentz (LII: on PHI's injured reserve from week 14 of 2017; LAR: 2 games in 2023, KC: 3 in 2024, MIN from 2025)
+    ],
+  },
 ]

@@ -14,6 +14,9 @@ const NEW_DAY = '2026-10-25'
 // Gridiron's and Faceoff's second correction batch (audit F293) starts here.
 const BATCH_2 = '2026-12-19'
 const BEFORE_BATCH_2 = '2026-12-18'
+// Gridiron's third batch (more of F293) starts here; it changes no board
+// before 2027-01-15.
+const BATCH_3 = '2026-12-20'
 const nhl = (name) => NHL.find(p => p.n === name)
 const nfl = (name) => NFL.find(p => p.n === name)
 const mma = (name) => MMA.find(f => f.n === name)
@@ -77,10 +80,16 @@ describe('grids from the cutover', () => {
     expect(knockout('2027-06-01')).toEqual({ rows: ['STRIKEFORCE', 'MULTI_CHAMP', 'WW'], cols: ['BELLATOR', 'FW', 'KO_WIN'] })
   })
 
+  // Also the last day before the third batch, so it stays as dealt.
   it("the second batch's first day", () => {
     expect(faceoff(BATCH_2)).toEqual({ rows: ['SC_CHAMP', 'VGK', 'NORRIS'], cols: ['CGY', 'CHI', 'MIN'] })
     expect(gridiron(BATCH_2)).toEqual({ rows: ['MIN', 'NO', 'PHI'], cols: ['PRO_BOWL', 'BUF', 'LV'] })
     expect(knockout(BATCH_2)).toEqual({ rows: ['LW', 'KO_WIN', 'BELLATOR'], cols: ['HOF', 'ONE', 'PRIDE'] })
+  })
+
+  it("the third batch's first day, and the first board it changes", () => {
+    expect(gridiron(BATCH_3)).toEqual({ rows: ['DET', 'SF', 'LAC'], cols: ['LV', 'PRO_BOWL', 'MIA'] })
+    expect(gridiron('2027-01-15')).toEqual({ rows: ['RUSH_TITLE', 'PRO_BOWL', 'IND'], cols: ['OPOY', 'KC', 'TEN'] })
   })
 
   for (const [game, get] of Object.entries(GAMES)) {
@@ -161,5 +170,15 @@ describe('answer checking', () => {
     expect(nhlFitsOn(BEFORE_BATCH_2)(nhl('Mackenzie MacEachern'), 'CAR')).toBe(true)
     // A title counts for a player on injured reserve all season (Campbell, 2009 Saints).
     expect(nflFitsOn(BATCH_2)(nfl('Dan Campbell'), 'SB_CHAMP')).toBe(true)
+  })
+
+  it("takes the third batch's added answers on every board, folded into franchises", () => {
+    expect(nflFitsOn(SHIPPED_DAY)(nfl('Jim McMahon'), 'GB')).toBe(true)
+    expect(nflFitsOn(BATCH_3)(nfl('Jim McMahon'), 'LAC')).toBe(true) // San Diego Chargers
+    expect(nflFitsOn(BATCH_3)(nfl('Jim McMahon'), 'CLE')).toBe(false) // 1995 roster, no games
+    expect(nflFitsOn(BATCH_2)(nfl('Chandler Jones'), 'ARI')).toBe(true)
+    expect(nflFitsOn(BATCH_3)(nfl('Carson Wentz'), 'SB_CHAMP')).toBe(true) // LII, on injured reserve
+    // The receiver, not the Ravens' cornerback of the same name.
+    expect(nflFitsOn(BATCH_3)(nfl('Jimmy Smith'), 'BAL')).toBe(false)
   })
 })
