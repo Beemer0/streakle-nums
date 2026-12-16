@@ -230,11 +230,13 @@ puzzles every day; signed-in players build streaks.
   board at once but change generation only from `from`. Tagging rules: a
   team needs a regular-season game (playoff-only stints are removed); a title
   counts for anyone on that season's roster, injured reserve included. A team
-  pair no well-known player fits can't be fixed by data: Gridiron stops
-  dealing those (`UNDEALT_PAIRS` in `gridiron/puzzle.js`, CHI × CLE and
-  DAL × KC from 2026-12-19, F293). Like a batch, a new pair needs a date no
-  time zone has reached (2+ days after the push), and a shipped pair is never
-  removed or re-dated. Then run
+  pair no well-known player fits (2+ answers, all fame 48 or under; a
+  one-answer cell is never dealt) can't be fixed by data: Gridiron stops
+  dealing those (`UNDEALT_PAIRS` in
+  `gridiron/puzzle.js`, F293: CHI × CLE and DAL × KC from 2026-12-19,
+  ARI × CLE and CHI × TB from 2026-12-23). Like a batch, a new pair needs a
+  date no time zone has reached (2+ days after the push), and a shipped pair
+  is never removed or re-dated. Then run
   `node scripts/check-faceoff.mjs [Faceoff|Gridiron|Knockout]` — it imports the
   real modules (nothing to keep in sync) and fails on any fallback grid,
   unsolvable board, repeat within 365 days from the cutover (2025–2030), a
@@ -264,7 +266,7 @@ puzzles every day; signed-in players build streaks.
   - Streaks in every game share the date line (`DateLine`): nothing that
     arrives after the board may take height above it.
 
-## Open items (as of 2026-12-15)
+## Open items (as of 2026-12-16)
 Work happens in one session now; everything earlier is on `master`. The IDs
 (F…) are from the 2026-10-21 audit; `git log --grep` finds what fixed the rest.
 - **Owner only** (dashboards and decisions):
@@ -283,13 +285,12 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Grid answers (F293, after the 2026-12-22 batch): from 2026-12-20
-    through 2027, 7 of 377 Gridiron days still deal a pair whose best
-    answer is fame 48 — ARI × CLE (4 days, Jacoby Brissett) and CHI × TB
-    (3, Brian Griese); through 2030, 11 and 17 days. A research pass found
-    no well-known fit for either (unverified: Phil Dawson for ARI × CLE,
-    Chris Chandler for CHI × TB, both ~50). Stopping them instead would
-    mean widening `UNDEALT_PAIRS`' fame-42 rule.
+  - Grid answers (F293): with ARI × CLE and CHI × TB stopped from
+    2026-12-23, no Gridiron board from 2026-12-20 through 2030 has a square
+    whose best answer is fame 50 or under. Faceoff still has 8 such days
+    through 2027 (43 through 2030): SJS × WSH, CBJ × NJD, VAN × VGK and
+    FLA × WPG, best answers 46–50. Fix them with a Faceoff batch adding a
+    well-known fit, or give Faceoff its own `UNDEALT_PAIRS`.
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched

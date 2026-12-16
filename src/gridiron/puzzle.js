@@ -19,14 +19,19 @@ const AWARD_KEYS = new Set(Object.keys(AWARDS))
 export const FALLBACK_PUZZLE = { rows: ['NE', 'DAL', 'NFL_MVP'], cols: ['SB_CHAMP', 'GB', 'PRO_BOWL'] }
 
 // Team pairs no well-known player has played for both of (every answer is
-// fame 42 or under), so their cell is obscure-only. Boards from a pair's
-// `from` date on never put one team in a row and the other in a column;
-// earlier boards keep theirs. Like a correction batch, a new pair needs a
-// `from` no time zone has reached when it ships (2+ days after the push), and
-// a shipped pair is never removed or re-dated: that rewrites dealt boards.
+// fame 48 or under), so their cell is obscure-only. Only pairs with 2+
+// answers need listing: pass 0 never deals a one-answer cell, and no board
+// from 2025 through 2030 falls through to pass 1. Boards from a pair's `from`
+// date on never put one team in a row and the other in a column; earlier
+// boards keep theirs. Like a correction batch, a new pair needs a `from` no
+// time zone has reached when it ships (2+ days after the push), and a shipped
+// pair is never removed or re-dated: that rewrites dealt boards.
 export const UNDEALT_PAIRS = [
   { teams: ['CHI', 'CLE'], from: '2026-12-19' },
   { teams: ['DAL', 'KC'], from: '2026-12-19' },
+  // Best answers: Jacoby Brissett and Brian Griese (both 48).
+  { teams: ['ARI', 'CLE'], from: '2026-12-23' },
+  { teams: ['CHI', 'TB'], from: '2026-12-23' },
 ]
 for (const { teams, from } of UNDEALT_PAIRS) {
   if (teams.length !== 2 || teams.some(t => !HEADER_POOL.includes(t) || AWARD_KEYS.has(t)) || !(from >= GRID_CUTOVER)) {

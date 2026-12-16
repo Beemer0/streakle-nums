@@ -22,6 +22,9 @@ const BATCH_4 = '2026-12-21'
 // Its fifth (Griffen, Mac Jones, Ingram) starts here; it changes no board
 // before 2027-02-12.
 const BATCH_5 = '2026-12-22'
+// Gridiron stops dealing ARI x CLE and CHI x TB from here; that changes no
+// board before 2027-02-21, the first one from here on that dealt either pair.
+const SECOND_STOP = '2026-12-23'
 const nhl = (name) => NHL.find(p => p.n === name)
 const nfl = (name) => NFL.find(p => p.n === name)
 const mma = (name) => MMA.find(f => f.n === name)
@@ -103,9 +106,16 @@ describe('grids from the cutover', () => {
     expect(gridiron('2027-05-13')).toEqual({ rows: ['PHI', 'NE', 'LAC'], cols: ['NO', 'LAR', 'SB_CHAMP'] })
   })
 
+  // Also the last day before the second stopped pairs, so it stays as dealt.
   it("the fifth batch's first day, and the first board it changes", () => {
     expect(gridiron(BATCH_5)).toEqual({ rows: ['TEN', 'JAX', 'LAR'], cols: ['SB_CHAMP', 'SF', 'TB'] })
     expect(gridiron('2027-02-12')).toEqual({ rows: ['PIT', 'NO', 'SB_CHAMP'], cols: ['BAL', 'LAC', 'CHI'] })
+  })
+
+  it("the second stopped pairs' first day, and the first board they change", () => {
+    expect(gridiron(SECOND_STOP)).toEqual({ rows: ['DET', 'SB_MVP', 'CIN'], cols: ['PRO_BOWL', 'WAS', 'PHI'] })
+    // Dealt ARI x CLE before (rows ARI, SB_CHAMP, DAL; columns LAR, NYG, CLE).
+    expect(gridiron('2027-02-21')).toEqual({ rows: ['DET', 'NE', 'SB_MVP'], cols: ['RUSH_TITLE', 'NYG', 'WAS'] })
   })
 
   for (const [game, get] of Object.entries(GAMES)) {
@@ -126,10 +136,12 @@ const dealsPair = ({ rows, cols }, [a, b]) =>
   (rows.includes(a) && cols.includes(b)) || (rows.includes(b) && cols.includes(a))
 
 describe('team pairs Gridiron stops dealing', () => {
-  it('stops CHI x CLE and DAL x KC with the second batch', () => {
+  it('stops CHI x CLE and DAL x KC with the second batch, then ARI x CLE and CHI x TB', () => {
     expect(UNDEALT_PAIRS).toEqual([
       { teams: ['CHI', 'CLE'], from: BATCH_2 },
       { teams: ['DAL', 'KC'], from: BATCH_2 },
+      { teams: ['ARI', 'CLE'], from: SECOND_STOP },
+      { teams: ['CHI', 'TB'], from: SECOND_STOP },
     ])
   })
 
