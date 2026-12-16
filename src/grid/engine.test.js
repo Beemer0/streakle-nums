@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { mixSeed, gridKey, canFillBoard, correctedAnswers, withFranchises, isLegacyDate, GRID_CUTOVER, answerEras, answerTimeline } from './engine.js'
+import {
+  mixSeed, gridKey, canFillBoard, correctedAnswers, withFranchises, isLegacyDate, GRID_CUTOVER, answerEras, answerTimeline,
+  stoppedPairs,
+} from './engine.js'
 
 describe('grid engine', () => {
   it('splits shipped dates from the cutover', () => {
@@ -109,6 +112,40 @@ describe('grid engine', () => {
       expect(() => answerEras(shipped, [{ from: '2027-03-01', added: [{ n: 'W', t: [] }, { n: 'W', t: ['GB'] }] }])).toThrow(/already listed: W/)
       expect(() => answerEras(shipped, [second, { from: '2027-04-01', added: [{ n: 'Z', t: ['GB'] }] }])).toThrow(/already listed: Z/)
       expect(() => correctedAnswers(shipped, {}, [{ n: 'Y', t: [] }])).toThrow(/already listed: Y/)
+    })
+  })
+
+  describe('stopped team pairs', () => {
+    const teams = ['CHI', 'CLE', 'DAL', 'KC', 'NYG']
+    const dealsOn = stoppedPairs([{ teams: ['CHI', 'CLE'], from: '2026-12-19' }], teams)
+
+    it('stops a pair from its date, in either orientation, and leaves earlier boards alone', () => {
+      expect(dealsOn('2026-12-18')(['CHI', 'DAL', 'NYG'], ['CLE', 'KC', 'MVP'])).toBe(false)
+      expect(dealsOn('2026-12-19')(['CHI', 'DAL', 'NYG'], ['CLE', 'KC', 'MVP'])).toBe(true)
+      expect(dealsOn('2027-06-01')(['KC', 'CLE', 'MVP'], ['NYG', 'DAL', 'CHI'])).toBe(true)
+      // Both teams as rows (or both as columns) never share a cell.
+      expect(dealsOn('2027-06-01')(['CHI', 'CLE', 'MVP'], ['NYG', 'DAL', 'KC'])).toBe(false)
+      expect(stoppedPairs([], teams)('2027-06-01')(['CHI'], ['CLE'])).toBe(false)
+    })
+
+    it('refuses a malformed pair', () => {
+      const bad = [
+        { teams: ['CHI'], from: '2026-12-19' },
+        { teams: ['CHI', 'CHI'], from: '2026-12-19' },
+        { teams: ['CHI', 'MVP'], from: '2026-12-19' }, // an award, not a team
+        { teams: ['CHI', 'CLE'], from: '2026-12-1' },
+        { teams: ['CHI', 'CLE'] },
+        { teams: ['CHI', 'CLE'], from: '2026-10-24' }, // before the cutover
+        { teams: ['CHI', 'CLE'], from: '2026-02-30' }, // no such day
+        { teams: 'CHI CLE', from: '2026-12-19' },
+        { from: '2026-12-19' },
+      ]
+      for (const pair of bad) expect(() => stoppedPairs([pair], teams)).toThrow(/UNDEALT_PAIRS/)
+    })
+
+    it('refuses a pair listed twice, which would re-date it', () => {
+      const twice = [{ teams: ['CHI', 'CLE'], from: '2026-12-19' }, { teams: ['CLE', 'CHI'], from: '2026-11-01' }]
+      expect(() => stoppedPairs(twice, teams)).toThrow(/CLE,CHI is listed twice/)
     })
   })
 })

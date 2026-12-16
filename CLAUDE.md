@@ -230,13 +230,14 @@ puzzles every day; signed-in players build streaks.
   board at once but change generation only from `from`. Tagging rules: a
   team needs a regular-season game (playoff-only stints are removed); a title
   counts for anyone on that season's roster, injured reserve included. A team
-  pair no well-known player fits (2+ answers, all fame 48 or under; a
-  one-answer cell is never dealt) can't be fixed by data: Gridiron stops
-  dealing those (`UNDEALT_PAIRS` in
-  `gridiron/puzzle.js`, F293: CHI × CLE and DAL × KC from 2026-12-19,
-  ARI × CLE and CHI × TB from 2026-12-23). Like a batch, a new pair needs a
-  date no time zone has reached (2+ days after the push), and a shipped pair
-  is never removed or re-dated. Then run
+  pair no well-known player fits (2+ answers, all fame 50 or under; a
+  one-answer cell is never dealt) can't be fixed by data: the game stops
+  dealing it (`UNDEALT_PAIRS` in its `puzzle.js`, checked by the engine's
+  `stoppedPairs`; F293: Gridiron's CHI × CLE and DAL × KC from 2026-12-19,
+  ARI × CLE and CHI × TB from 2026-12-23, Faceoff's CBJ × NJD and
+  VAN × VGK from 2026-12-23). Like a batch, a new pair needs a date no time
+  zone has reached (2+ days after the push), and a shipped pair is never
+  removed or re-dated. Then run
   `node scripts/check-faceoff.mjs [Faceoff|Gridiron|Knockout]` — it imports the
   real modules (nothing to keep in sync) and fails on any fallback grid,
   unsolvable board, repeat within 365 days from the cutover (2025–2030), a
@@ -285,15 +286,6 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Grid answers (F293): with ARI × CLE and CHI × TB stopped from
-    2026-12-23, no Gridiron board from 2026-12-20 through 2030 has a square
-    whose best answer is fame 50 or under. Faceoff's 2026-12-20 batch fixed
-    SJS × WSH and FLA × WPG; Faceoff still has 4 such days through 2027 (17
-    through 2030), all CBJ × NJD (best David Clarkson, 46) or VAN × VGK
-    (Tanner Pearson, 50). Nobody better fits either (everyone with games
-    for both clubs was checked). Faceoff has no `UNDEALT_PAIRS` yet:
-    CBJ × NJD meets Gridiron's rule (all fame 48 or under); stopping
-    VAN × VGK as well would mean widening it to 50.
   - Octagon, before its first event: paged pick reads and scoped polling
     (F97, F185), the default event during a live card (F95), editing a
     fight (F100), same-surname wiki grading (F98), a Lock on a scratched

@@ -64,6 +64,40 @@ export function canFillBoard(cells) {
 // orientation, in any order, are the same puzzle to a player.
 export const gridKey = (rows, cols) => [[...rows].sort().join(','), [...cols].sort().join(',')].sort().join('|')
 
+// A well-formed stopped pair: two different team headers and a real
+// YYYY-MM-DD date from GRID_CUTOVER on.
+const isStoppedPair = (pair, from, teams) =>
+  Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1] && pair.every(t => teams.includes(t))
+  && /^\d{4}-\d{2}-\d{2}$/.test(from) && addDays(from, 0) === from && from >= GRID_CUTOVER
+
+// A game's stopped team pairs (its UNDEALT_PAIRS: [{ teams: [a, b], from }]):
+// pairs no well-known player fits (2+ answers, all fame 50 or under; pass 0
+// never deals a one-answer cell, and no board from GRID_CUTOVER through 2030
+// falls through to pass 1), which better data can't fix. Boards from a pair's
+// `from` on never put one team in a row and the other in a column; earlier
+// boards keep theirs. Like a correction batch, a new pair needs a `from` no
+// time zone has reached when it ships (2+ days after the push), and a shipped
+// pair is never removed or re-dated: that rewrites dealt boards.
+// teams: the game's team headers. Returns, for a date, whether a candidate
+// grid deals one of the pairs stopped by then.
+export function stoppedPairs(pairs, teams) {
+  const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+  const listed = new Set()
+  for (const { teams: pair, from } of pairs) {
+    if (!isStoppedPair(pair, from, teams)) {
+      throw new Error(`UNDEALT_PAIRS: ${pair} from ${from} needs two different team headers `
+        + 'and a real YYYY-MM-DD date from GRID_CUTOVER on')
+    }
+    // A second entry would quietly re-date the first.
+    if (listed.has(key(...pair))) throw new Error(`UNDEALT_PAIRS: ${pair} is listed twice`)
+    listed.add(key(...pair))
+  }
+  return (dateStr) => {
+    const stopped = new Set(pairs.filter(p => dateStr >= p.from).map(p => key(...p.teams)))
+    return (rows, cols) => stopped.size > 0 && rows.some(r => cols.some(c => stopped.has(key(r, c))))
+  }
+}
+
 // headerPool: the criteria a day may use. attempts: tries per pass.
 // accept(rows, cols, pass): the game's rules for a candidate grid.
 // banned: optional Set of gridKeys the day may not use (recently served).

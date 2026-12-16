@@ -1,7 +1,7 @@
 // Gridiron's daily grid and answer rules. Pure ESM: Gridiron.jsx and
 // scripts/check-faceoff.mjs both import it.
 import {
-  GRID_CUTOVER, generateGrid, canFillBoard, scheduleWithoutRepeats, answerEras, answerTimeline,
+  generateGrid, canFillBoard, scheduleWithoutRepeats, answerEras, answerTimeline, stoppedPairs,
 } from '../grid/engine.js'
 import { AWARDS, NFL_LOGO, PLAYERS as SHIPPED } from './data.js'
 import { BATCHES } from './corrections.js'
@@ -18,14 +18,8 @@ export const HEADER_POOL = [
 const AWARD_KEYS = new Set(Object.keys(AWARDS))
 export const FALLBACK_PUZZLE = { rows: ['NE', 'DAL', 'NFL_MVP'], cols: ['SB_CHAMP', 'GB', 'PRO_BOWL'] }
 
-// Team pairs no well-known player has played for both of (every answer is
-// fame 48 or under), so their cell is obscure-only. Only pairs with 2+
-// answers need listing: pass 0 never deals a one-answer cell, and no board
-// from 2025 through 2030 falls through to pass 1. Boards from a pair's `from`
-// date on never put one team in a row and the other in a column; earlier
-// boards keep theirs. Like a correction batch, a new pair needs a `from` no
-// time zone has reached when it ships (2+ days after the push), and a shipped
-// pair is never removed or re-dated: that rewrites dealt boards.
+// Team pairs Gridiron stops dealing; the rules are at stoppedPairs in
+// ../grid/engine.js.
 export const UNDEALT_PAIRS = [
   { teams: ['CHI', 'CLE'], from: '2026-12-19' },
   { teams: ['DAL', 'KC'], from: '2026-12-19' },
@@ -33,15 +27,7 @@ export const UNDEALT_PAIRS = [
   { teams: ['ARI', 'CLE'], from: '2026-12-23' },
   { teams: ['CHI', 'TB'], from: '2026-12-23' },
 ]
-for (const { teams, from } of UNDEALT_PAIRS) {
-  if (teams.length !== 2 || teams.some(t => !HEADER_POOL.includes(t) || AWARD_KEYS.has(t)) || !(from >= GRID_CUTOVER)) {
-    throw new Error(`UNDEALT_PAIRS: ${teams} from ${from} needs two teams in HEADER_POOL and a date from GRID_CUTOVER on`)
-  }
-}
-const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`)
-// The pairs a date's board may not deal, as pair keys.
-const undealtOn = (dateStr) =>
-  new Set(UNDEALT_PAIRS.filter(p => dateStr >= p.from).map(p => pairKey(...p.teams)))
+const dealsStoppedPairOn = stoppedPairs(UNDEALT_PAIRS, HEADER_POOL.filter(h => !AWARD_KEYS.has(h)))
 
 export const isValid = (player, criteria) => player.t.includes(criteria) || player.a.includes(criteria)
 
@@ -59,7 +45,7 @@ export const fitsOn = (dateStr) => TIMELINE.eraOf(dateStr).fits
 // rushing×passing title) self-reject.
 function generate(dateStr, banned) {
   const cellPlayers = TIMELINE.eraOf(dateStr).cells
-  const undealt = undealtOn(dateStr)
+  const dealsStoppedPair = dealsStoppedPairOn(dateStr)
   return generateGrid({
     dateStr,
     headerPool: HEADER_POOL,
@@ -67,7 +53,7 @@ function generate(dateStr, banned) {
     fallback: FALLBACK_PUZZLE,
     banned,
     accept(rows, cols, pass) {
-      if (undealt.size && rows.some(r => cols.some(c => undealt.has(pairKey(r, c))))) return false
+      if (dealsStoppedPair(rows, cols)) return false
       if (pass === 0) {
         const awards = [...rows, ...cols].filter(h => AWARD_KEYS.has(h)).length
         if (awards < 1 || awards > 3) return false

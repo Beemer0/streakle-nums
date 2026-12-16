@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
 import { addDays, dateDay } from '../dateMath.js'
 import { GRID_CUTOVER, gridKey } from './engine.js'
-import { getDailyPuzzle as faceoff, PLAYERS as NHL, fitsOn as nhlFitsOn } from '../faceoff/puzzle.js'
 import {
-  getDailyPuzzle as gridiron, PLAYERS as NFL, fitsOn as nflFitsOn, UNDEALT_PAIRS,
+  getDailyPuzzle as faceoff, PLAYERS as NHL, fitsOn as nhlFitsOn, UNDEALT_PAIRS as NHL_UNDEALT,
+} from '../faceoff/puzzle.js'
+import {
+  getDailyPuzzle as gridiron, PLAYERS as NFL, fitsOn as nflFitsOn, UNDEALT_PAIRS as NFL_UNDEALT,
 } from '../gridiron/puzzle.js'
 import { getDailyPuzzle as knockout, FIGHTERS as MMA, fitsOn as mmaFitsOn } from '../knockout/puzzle.js'
 
@@ -23,9 +25,10 @@ const BATCH_4 = '2026-12-21'
 // Gridiron's fifth (Griffen, Mac Jones, Ingram) starts here; it changes no board
 // before 2027-02-12.
 const BATCH_5 = '2026-12-22'
-// Gridiron stops dealing ARI x CLE and CHI x TB from here; that changes no
-// board before 2027-02-21, the first one from here on that dealt either pair.
-const SECOND_STOP = '2026-12-23'
+// Gridiron stops dealing ARI x CLE and CHI x TB from here, and Faceoff
+// CBJ x NJD and VAN x VGK; that changes no board before 2027-02-21 and
+// 2027-02-10 respectively, the first from here on that dealt one of them.
+const STOP_DAY = '2026-12-23'
 const nhl = (name) => NHL.find(p => p.n === name)
 const nfl = (name) => NFL.find(p => p.n === name)
 const mma = (name) => MMA.find(f => f.n === name)
@@ -109,16 +112,19 @@ describe('grids from the cutover', () => {
     expect(gridiron('2027-05-13')).toEqual({ rows: ['PHI', 'NE', 'LAC'], cols: ['NO', 'LAR', 'SB_CHAMP'] })
   })
 
-  // Also the last day before the second stopped pairs, so it stays as dealt.
+  // Also the last day before the 2026-12-23 stopped pairs, so it stays as dealt.
   it("the fifth batch's first day, and the first board it changes", () => {
     expect(gridiron(BATCH_5)).toEqual({ rows: ['TEN', 'JAX', 'LAR'], cols: ['SB_CHAMP', 'SF', 'TB'] })
     expect(gridiron('2027-02-12')).toEqual({ rows: ['PIT', 'NO', 'SB_CHAMP'], cols: ['BAL', 'LAC', 'CHI'] })
   })
 
-  it("the second stopped pairs' first day, and the first board they change", () => {
-    expect(gridiron(SECOND_STOP)).toEqual({ rows: ['DET', 'SB_MVP', 'CIN'], cols: ['PRO_BOWL', 'WAS', 'PHI'] })
+  it("the 2026-12-23 stopped pairs' first day, and the first board they change", () => {
+    expect(gridiron(STOP_DAY)).toEqual({ rows: ['DET', 'SB_MVP', 'CIN'], cols: ['PRO_BOWL', 'WAS', 'PHI'] })
     // Dealt ARI x CLE before (rows ARI, SB_CHAMP, DAL; columns LAR, NYG, CLE).
     expect(gridiron('2027-02-21')).toEqual({ rows: ['DET', 'NE', 'SB_MVP'], cols: ['RUSH_TITLE', 'NYG', 'WAS'] })
+    expect(faceoff(STOP_DAY)).toEqual({ rows: ['SJS', 'FLA', 'COL'], cols: ['BOS', 'CONN_SMYTHE', 'MIN'] })
+    // Dealt CBJ x NJD before (rows NSH, FLA, CBJ; columns CALDER, NJD, STL).
+    expect(faceoff('2027-02-10')).toEqual({ rows: ['SC_CHAMP', 'COL', 'CBJ'], cols: ['TOR', 'BOS', 'TBL'] })
   })
 
   for (const [game, get] of Object.entries(GAMES)) {
@@ -138,25 +144,34 @@ describe('grids from the cutover', () => {
 const dealsPair = ({ rows, cols }, [a, b]) =>
   (rows.includes(a) && cols.includes(b)) || (rows.includes(b) && cols.includes(a))
 
-describe('team pairs Gridiron stops dealing', () => {
-  it('stops CHI x CLE and DAL x KC with the second batch, then ARI x CLE and CHI x TB', () => {
-    expect(UNDEALT_PAIRS).toEqual([
+describe('team pairs Gridiron and Faceoff stop dealing', () => {
+  it('Gridiron: CHI x CLE and DAL x KC with the second batch, then ARI x CLE and CHI x TB', () => {
+    expect(NFL_UNDEALT).toEqual([
       { teams: ['CHI', 'CLE'], from: BATCH_2 },
       { teams: ['DAL', 'KC'], from: BATCH_2 },
-      { teams: ['ARI', 'CLE'], from: SECOND_STOP },
-      { teams: ['CHI', 'TB'], from: SECOND_STOP },
+      { teams: ['ARI', 'CLE'], from: STOP_DAY },
+      { teams: ['CHI', 'TB'], from: STOP_DAY },
     ])
   })
 
-  it('deals none of them from its date through 2027', () => {
-    const dealt = []
-    for (const { teams, from } of UNDEALT_PAIRS) {
-      for (let d = from; d <= '2027-12-31'; d = addDays(d, 1)) {
-        if (dealsPair(gridiron(d), teams)) dealt.push(`${d} ${teams.join(' x ')}`)
-      }
-    }
-    expect(dealt).toEqual([])
+  it('Faceoff: CBJ x NJD and VAN x VGK', () => {
+    expect(NHL_UNDEALT).toEqual([
+      { teams: ['CBJ', 'NJD'], from: STOP_DAY },
+      { teams: ['VAN', 'VGK'], from: STOP_DAY },
+    ])
   })
+
+  for (const [game, get, pairs] of [['gridiron', gridiron, NFL_UNDEALT], ['faceoff', faceoff, NHL_UNDEALT]]) {
+    it(`${game}: deals none of them from its date through 2027`, () => {
+      const dealt = []
+      for (const { teams, from } of pairs) {
+        for (let d = from; d <= '2027-12-31'; d = addDays(d, 1)) {
+          if (dealsPair(get(d), teams)) dealt.push(`${d} ${teams.join(' x ')}`)
+        }
+      }
+      expect(dealt).toEqual([])
+    })
+  }
 })
 
 describe('answer checking', () => {
