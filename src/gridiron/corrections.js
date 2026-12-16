@@ -261,4 +261,11 @@ export const BATCHES = [
       { n: "Carson Wentz", t: ['PHI', 'IND', 'WAS', 'LAR', 'KC', 'MIN'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 62 }, // https://en.wikipedia.org/wiki/Carson_Wentz (LII: on PHI's injured reserve from week 14 of 2017; LAR: 2 games in 2023, KC: 3 in 2024, MIN from 2025)
     ],
   },
+  {
+    from: '2026-12-21',
+    note: 'Audit F293, part 4: Eric Weddle for BAL x LAC (its best answer was Danny Woodhead, 48). Roy Williams the receiver was researched for DAL x DET and left out: at fame 48 he would not pass Dan Campbell (50), and a 5-Pro-Bowl safety of the same name (DAL, CIN) would make CIN cells cost guesses. Games from the Wikipedia and NFL.com stats tables (2026-12-15), confirmed by three independent fact-checkers.',
+    added: [
+      { n: "Eric Weddle", t: ['SD', 'BAL', 'LAR'], a: ['SB_CHAMP', 'PRO_BOWL'], f: 65 }, // https://en.wikipedia.org/wiki/Eric_Weddle (SD = 2007-15 San Diego Chargers; LAR: 16 games in 2019; LVI: back from retirement for the 2021 playoffs only, on the roster and started the game)
+    ],
+  },
 ]

@@ -17,6 +17,8 @@ const BEFORE_BATCH_2 = '2026-12-18'
 // Gridiron's third batch (more of F293) starts here; it changes no board
 // before 2027-01-15.
 const BATCH_3 = '2026-12-20'
+// Its fourth (Eric Weddle) starts here; it changes no board before 2027-05-13.
+const BATCH_4 = '2026-12-21'
 const nhl = (name) => NHL.find(p => p.n === name)
 const nfl = (name) => NFL.find(p => p.n === name)
 const mma = (name) => MMA.find(f => f.n === name)
@@ -90,6 +92,11 @@ describe('grids from the cutover', () => {
   it("the third batch's first day, and the first board it changes", () => {
     expect(gridiron(BATCH_3)).toEqual({ rows: ['DET', 'SF', 'LAC'], cols: ['LV', 'PRO_BOWL', 'MIA'] })
     expect(gridiron('2027-01-15')).toEqual({ rows: ['RUSH_TITLE', 'PRO_BOWL', 'IND'], cols: ['OPOY', 'KC', 'TEN'] })
+  })
+
+  it("the fourth batch's first day, and the first board it changes", () => {
+    expect(gridiron(BATCH_4)).toEqual({ rows: ['DET', 'HOU', 'ATL'], cols: ['LV', 'SB_CHAMP', 'BUF'] })
+    expect(gridiron('2027-05-13')).toEqual({ rows: ['PHI', 'NE', 'LAC'], cols: ['NO', 'LAR', 'SB_CHAMP'] })
   })
 
   for (const [game, get] of Object.entries(GAMES)) {
@@ -180,5 +187,12 @@ describe('answer checking', () => {
     expect(nflFitsOn(BATCH_3)(nfl('Carson Wentz'), 'SB_CHAMP')).toBe(true) // LII, on injured reserve
     // The receiver, not the Ravens' cornerback of the same name.
     expect(nflFitsOn(BATCH_3)(nfl('Jimmy Smith'), 'BAL')).toBe(false)
+  })
+
+  it("takes the fourth batch's Eric Weddle on every board, folded into franchises", () => {
+    expect(nflFitsOn(SHIPPED_DAY)(nfl('Eric Weddle'), 'BAL')).toBe(true)
+    expect(nflFitsOn(BATCH_4)(nfl('Eric Weddle'), 'LAC')).toBe(true) // San Diego Chargers
+    // LVI: back for the 2021 playoffs only, on the roster (LAR from 2019's games).
+    expect(nflFitsOn(BATCH_4)(nfl('Eric Weddle'), 'SB_CHAMP')).toBe(true)
   })
 })
