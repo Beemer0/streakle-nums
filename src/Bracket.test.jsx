@@ -32,12 +32,13 @@ const DATA = {
 }
 
 let member = true
+let failing = null // the read that fails: 'rpc' or a table
 const writes = []
 // A chainable stand-in for the supabase-js query builder: every builder
 // method returns the chain, and awaiting it yields { data }.
 function query(table) {
   const chain = {
-    then: (resolve) => resolve({ data: member || table === 'matches' ? DATA[table] : (table === 'pool_archive' ? null : []), error: null }),
+    then: (resolve) => resolve(failing === table ? { data: null, error: new Error('timed out') } : { data: member || table === 'matches' ? DATA[table] : (table === 'pool_archive' ? null : []), error: null }),
   }
   for (const m of ['select', 'order', 'eq', 'in', 'is']) chain[m] = () => chain
   chain.maybeSingle = () => chain
@@ -51,6 +52,7 @@ vi.mock('./supabase', () => ({
       writes.push(['rpc', name, args])
       // Only the pool-scoped roster exists: get_pool_members({ pool }) returns
       // that pool's members, and only to one of them.
+      if (failing === 'rpc') return Promise.resolve({ data: null, error: new Error('timed out') })
       const roster = member && args?.pool === 'wc2026' ? DATA.rpc : []
       return Promise.resolve({ data: name === 'get_pool_members' ? roster : null, error: null })
     },
@@ -77,8 +79,8 @@ const click = async (label) => {
   await act(async () => { b.click() })
 }
 
-beforeEach(() => { member = true; writes.length = 0 })
-afterEach(() => { act(() => root.unmount()); host.remove() })
+beforeEach(() => { member = true; failing = null; writes.length = 0 })
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks() })
 
 describe('archived World Cup pool', () => {
   it('shows members the champion, the frozen standings and read-only tabs', async () => {
@@ -126,6 +128,30 @@ describe('archived World Cup pool', () => {
     expect(writes).toContainEqual(['rpc', 'get_pool_members', { pool: 'wc2026' }])
     expect(text()).toContain('This pool has ended')
     expect(buttons()).not.toContain('Standings')
+  })
+
+  it.each(['rpc', 'matches', 'predictions', 'pool_archive'])('offers a retry, never "this pool has ended", when the %s read fails', async (read) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    failing = read
+    await render({ id: 'u-bo', user_metadata: {} })
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Couldn't load the pool")
+    expect(text()).not.toContain('This pool has ended')
+    expect(buttons()).not.toContain('Standings')
+    expect(log).toHaveBeenCalledWith('Error loading the pool:', expect.any(Error))
+
+    // Still down: the button (and focus) stays put.
+    const retry = [...host.querySelectorAll('button')].find(b => b.textContent === 'Try again')
+    retry.focus()
+    await click('Try again')
+    expect(document.activeElement).toBe(retry)
+    expect(retry.textContent).toBe('Try again')
+
+    failing = null
+    await click('Try again')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(text()).toContain('Pool champion')
+    // The button went with the error, so focus moves to the results.
+    expect(document.activeElement).toBe(host.querySelector('.bk-page'))
   })
 
   it('tells signed-out visitors the pool has ended', async () => {

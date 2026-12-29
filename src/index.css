@@ -9,7 +9,9 @@
   --surface-raised: #211F1A;   /* hovered rows */
   --surface-gold: #2C2418;     /* active / selected cells */
   --border: #2C2820;
+  --border-rgb: 44, 40, 32;
   --border-strong: #3A3428;
+  --scrim: rgba(0, 0, 0, 0.65); /* behind the pools' dialogs */
 
   /* Text, strongest to weakest (all but --faint pass 4.5:1 on --surface) */
   --ink: #F5F0E8;              /* headings, tile letters */
@@ -23,6 +25,7 @@
   --gold: #C9A84C;
   --gold-hover: #D4B45A;
   --gold-rgb: 201, 168, 76;
+  --gold-dim: #8A7A3A;         /* a runner-up's mark beside a gold one */
 
   /* Game feedback: the right spot / wrong spot / not-in-it trio the word
      games share. Letters go light on --correct and --absent, dark (--bg) on
@@ -56,6 +59,12 @@
   --mines-tile-hover: #4A4132;
   --mines-tile-edge: #7A6E5A;
   --mines-dug: #14120F;        /* dug cells, sunken */
+  /* Mine counts. 2, 3, 7 and 8 use --success-text, --danger-text, --ink and
+     --gold. */
+  --mines-digit-1: var(--info-text);
+  --mines-digit-4: #C4B5FD;
+  --mines-digit-5: #FDBA74;
+  --mines-digit-6: #5EEAD4;
 
   /* Feedback */
   --success: var(--correct);
@@ -65,6 +74,10 @@
   --danger-wash: #3A1A1E;
   --danger-text: #FCA5A5;
   --danger-text-rgb: 252, 165, 165;
+  --danger-border: #7A2C2C;    /* delete buttons */
+  --warning-text: #F4C152;     /* "double-check this" */
+  --info-text: #93C5FD;        /* neutral blue: Knockout's divisions */
+  --info-text-rgb: 147, 197, 253;
 
   /* Type: one display face, one text face */
   --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;

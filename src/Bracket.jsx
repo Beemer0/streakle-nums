@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { useAuth } from './AuthContext'
 import { supabase } from './supabase'
 import PageShell from './PageShell'
+import PoolLoadError from './PoolLoadError'
 import { useSeo, PAGE_SEO } from './seo'
 import { score, STAGE_LABELS, STAGE_POINTS } from './bracket/scoring'
 import { flagUrl } from './bracket/flags'
@@ -89,7 +90,8 @@ function useNow() {
 export default function Bracket() {
   useSeo(PAGE_SEO.bracket)
   const { user } = useAuth()
-  const [roster, setRoster] = useState(null) // null = loading, [] = not a member
+  const [roster, setRoster] = useState([]) // [] = not a member, once loaded
+  const [load, setLoad] = useState('loading') // loading | ready | failed | retrying
   const [matches, setMatches] = useState([])
   const [preds, setPreds] = useState([])
   const [archive, setArchive] = useState(null) // the frozen pool_archive row (members only)
@@ -104,7 +106,7 @@ export default function Bracket() {
   const didScrollRef = useRef(false)
   const now = useNow()
 
-  const me = user && Array.isArray(roster) ? roster.find(r => r.user_id === user.id) : null
+  const me = user ? roster.find(r => r.user_id === user.id) : null
   const isMember = !!me
 
   // The pool ended with the 2026-07-19 final and is archived: one load, no
@@ -116,15 +118,36 @@ export default function Bracket() {
       supabase.from('matches').select('*').order('kickoff_at'),
       supabase.from('predictions').select('user_id,match_id,pick,locked_at'),
       supabase.from('pool_archive').select('tournament,standings,archived_at').eq('pool_id', 'wc2026').maybeSingle(),
-    ]).then(([r, m, p, a]) => {
+    ]).then((reads) => {
+      const failure = reads.find(r => r.error)
+      if (failure) throw failure.error
+      const [r, m, p, a] = reads
       setRoster(r.data ?? [])
       setMatches(m.data ?? [])
       setPreds(p.data ?? [])
       setArchive(a.data ?? null)
+      setLoad('ready')
+    }).catch((error) => {
+      // Not the same as "not a member": the page offers a retry instead.
+      console.error('Error loading the pool:', error)
+      setLoad(l => (l === 'ready' ? l : 'failed')) // a failed re-read keeps what's shown
     })
   }, [])
 
   useEffect(() => { if (user) loadAll() }, [user, loadAll])
+
+  // A retry that works takes its button away, so focus moves to the results.
+  const contentRef = useRef(null)
+  const retry = () => {
+    if (load === 'retrying') return
+    setLoad('retrying')
+    loadAll()
+  }
+  const wasRetrying = useRef(false)
+  useEffect(() => {
+    if (wasRetrying.current && load === 'ready') contentRef.current?.focus()
+    wasRetrying.current = load === 'retrying'
+  }, [load])
 
   const myPicks = useMemo(() => {
     const map = {}
@@ -176,7 +199,6 @@ export default function Bracket() {
   // if a member later deletes their account (their picks would cascade away).
   // Avatars still come from the live roster. Without a snapshot, compute live.
   const standings = useMemo(() => {
-    if (!Array.isArray(roster)) return []
     const avatar = new Map(roster.map(r => [r.user_id, r.avatar_url]))
     if (Array.isArray(archive?.standings)) {
       return archive.standings.map(s => ({
@@ -276,7 +298,7 @@ export default function Bracket() {
   const page = (children) => (
     <PageShell title="BRACKET" subtitle="World Cup 2026 · Final results" width={560}>
       <style>{css}</style>
-      <div className="bk-page">
+      <div ref={contentRef} tabIndex={-1} className="bk-page" style={{ outline: 'none' }}>
         <button type="button" onClick={() => setShowRules(true)} style={{ background: 'none', border: `1px solid ${BORDER}`, borderRadius: 6, color: GOLD, cursor: 'pointer', fontSize: 12, padding: '3px 12px', marginTop: 10 }}>
           📖 Rules
         </button>
@@ -304,8 +326,11 @@ export default function Bracket() {
   }
 
   // ── Loading ──
-  if (roster === null) {
+  if (load === 'loading') {
     return page(<div style={{ marginTop: 64, fontSize: 14, color: MUTED }}>Loading the pool…</div>)
+  }
+  if (load !== 'ready') {
+    return page(<PoolLoadError onRetry={retry} isRetrying={load === 'retrying'} />)
   }
 
   // ── Signed in, not a member: registration is closed ──
@@ -519,7 +544,7 @@ export default function Bracket() {
                     <GroupTable key={code} code={code} teams={teams} qualifyingThirds={qualifyingThirds} onTeam={onTeam} />
                   ))}
                   <div style={{ textAlign: 'center', fontSize: 11, color: MUTED, marginTop: 6, lineHeight: 1.8 }}>
-                    <span style={{ color: GOLD }}>■</span> top 2 advance · <span style={{ color: '#8a7a3a' }}>■</span> in the 8 best 3rd-place spots
+                    <span style={{ color: GOLD }}>■</span> top 2 advance · <span style={{ color: 'var(--gold-dim)' }}>■</span> in the 8 best 3rd-place spots
                   </div>
                 </>
           )}
@@ -548,7 +573,7 @@ function GroupTable({ code, teams, qualifyingThirds, onTeam }) {
         {teams.map((t, i) => {
           const advance = i < 2
           const thirdQ = i === 2 && qualifyingThirds.has(t.team)
-          const accent = advance ? GOLD : thirdQ ? '#8a7a3a' : 'transparent'
+          const accent = advance ? GOLD : thirdQ ? 'var(--gold-dim)' : 'transparent'
           const gd = t.gf - t.ga
           return (
             <div key={t.team} style={{ display: 'grid', gridTemplateColumns: cols, gap: 6, padding: '7px 12px', fontSize: 13, alignItems: 'center', borderLeft: `2px solid ${accent}`, background: advance || thirdQ ? 'rgba(var(--gold-rgb),0.05)' : 'transparent' }}>
@@ -807,7 +832,7 @@ function HistoryPanel({ history }) {
         {newest.map((h, i) => {
           const pickLabel = h.pick === 'draw' ? 'Draw' : h.pick === 'a' ? h.m.team_a : h.m.team_b
           return (
-            <li key={h.m.id} style={{ display: 'flex', alignItems: 'center', padding: '6px 0', borderBottom: i < newest.length - 1 ? '1px solid rgba(44,40,32,0.6)' : 'none' }}>
+            <li key={h.m.id} style={{ display: 'flex', alignItems: 'center', padding: '6px 0', borderBottom: i < newest.length - 1 ? '1px solid rgba(var(--border-rgb),0.6)' : 'none' }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {h.m.team_a ?? 'TBD'} <span style={{ color: MUTED }}>v</span> {h.m.team_b ?? 'TBD'}
               </span>
@@ -853,7 +878,7 @@ function TeamHistoryModal({ team, matches, onClose }) {
   }
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, animation: 'fadeIn 0.2s ease' }}>
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, animation: 'fadeIn 0.2s ease' }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={`${team} match history`} onClick={e => e.stopPropagation()} style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 14, padding: '20px 22px 18px', maxWidth: 380, width: '100%', maxHeight: '85vh', overflowY: 'auto', boxSizing: 'border-box', animation: 'slideUp 0.25s ease' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
           <Flag code={team} size={22} />
@@ -883,7 +908,7 @@ function TeamHistoryRow({ m, team }) {
   const myScore = isA ? m.score_a : m.score_b
   const oppScore = isA ? m.score_b : m.score_a
   return (
-    <div style={{ padding: '8px 0', borderBottom: '1px solid rgba(44,40,32,0.6)' }}>
+    <div style={{ padding: '8px 0', borderBottom: '1px solid rgba(var(--border-rgb),0.6)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ width: 58, flexShrink: 0, fontSize: 10, fontWeight: 700, color: GOLD, textTransform: 'uppercase', letterSpacing: 0.5 }}>{stageBadge(m)}</div>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
@@ -922,7 +947,7 @@ function RulesModal({ onClose }) {
   const stages = ['group', 'r32', 'r16', 'qf', 'sf', '3p', 'final']
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, animation: 'fadeIn 0.2s ease' }}>
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, animation: 'fadeIn 0.2s ease' }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Pool rules" onClick={e => e.stopPropagation()} style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 14, padding: '20px 22px 18px', maxWidth: 380, width: '100%', maxHeight: '85vh', overflowY: 'auto', boxSizing: 'border-box', animation: 'slideUp 0.25s ease' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 800, letterSpacing: 2, color: INK }}>POOL RULES</div>
