@@ -64,8 +64,8 @@ const KO_LABEL = { ...knockoutData.PROMOTIONS, ...knockoutData.WEIGHT_CLASSES, .
 const GAMES = [
   {
     name: 'Faceoff', Game: FaceoffGame, grid: '.faceoff-grid', opt: 'faceoff-opt', list: 'Matching players',
-    search: 'Search NHL player for ', submit: 'Submit "', none: 'No player found', hasCancel: true,
-    searchClass: 'faceoff-search', showsNone: true, headline: 'Final Score: ',
+    search: 'Search NHL player for ', submit: 'Submit "', none: 'No player found',
+    searchClass: 'faceoff-search', headline: 'Final Score: ',
     pool: faceoff.PLAYERS, puzzle: faceoff.getDailyPuzzle(TODAY), fits: faceoff.fitsOn(TODAY),
     label: (k) => faceoffData.AWARDS[k] || faceoffData.TEAMS[k] || k,
     score: (p) => Math.max(5, Math.round(100 - p.f)),
@@ -80,8 +80,8 @@ const GAMES = [
   },
   {
     name: 'Gridiron', Game: GridironGame, grid: '.gridiron-grid', opt: 'gridiron-opt', list: 'Matching players',
-    search: 'Search NFL player for ', submit: 'Submit "', none: 'No player found', hasCancel: true,
-    searchClass: 'gridiron-search', showsNone: true, headline: 'Final Score: ',
+    search: 'Search NFL player for ', submit: 'Submit "', none: 'No player found',
+    searchClass: 'gridiron-search', headline: 'Final Score: ',
     pool: gridiron.PLAYERS, puzzle: gridiron.getDailyPuzzle(TODAY), fits: gridiron.fitsOn(TODAY),
     label: (k) => gridironData.AWARDS[k] || gridironData.TEAMS[k] || k,
     score: (p) => Math.max(5, Math.round(100 - p.f)),
@@ -94,8 +94,8 @@ const GAMES = [
   },
   {
     name: 'Knockout', Game: KnockoutGame, grid: '.ko-grid', opt: 'ko-opt', list: 'Matching fighters',
-    search: 'Search MMA fighter for ', submit: 'Confirm:', none: 'No fighter found', hasCancel: false,
-    searchClass: 'ko-search', showsNone: false, headline: 'Final score: ', // Knockout has no written no-match line
+    search: 'Search MMA fighter for ', submit: 'Confirm:', none: 'No fighter found',
+    searchClass: 'ko-search', headline: 'Final score: ',
     pool: knockout.FIGHTERS, puzzle: knockout.getDailyPuzzle(TODAY), fits: knockout.fitsOn(TODAY),
     label: (k) => KO_LABEL[k],
     score: (p) => Math.max(5, Math.min(100, Math.round(115 - p.f))),
@@ -367,16 +367,14 @@ for (const g of GAMES) {
       expect(focused()).toBe(cellEl(0, 0))
     })
 
-    if (g.showsNone) {
-      it('still writes the no-match line for a search that finds nobody', async () => {
-        await mount(g.Game)
-        await openCell(0, 0)
-        await type('zzqxj')
-        expect(panelText()).toContain(g.none)
-        await type('an')
-        expect(panelText()).not.toContain(g.none)
-      })
-    }
+    it('still writes the no-match line for a search that finds nobody', async () => {
+      await mount(g.Game)
+      await openCell(0, 0)
+      await type('zzqxj')
+      expect(panelText()).toContain(g.none)
+      await type('an')
+      expect(panelText()).not.toContain(g.none)
+    })
 
     it('drops a pending match count when the matches or the search close first', async () => {
       await mount(g.Game)
@@ -394,13 +392,11 @@ for (const g of GAMES) {
       await tick(1000)
       expect(spoken()).not.toContain(g.none)
 
-      if (g.hasCancel) {
-        await openCell(0, 0)
-        await type('an')
-        await click(button('Cancel'))
-        await tick(1000)
-        expect(spoken()).not.toContain('shown')
-      }
+      await openCell(0, 0)
+      await type('an')
+      await click(button('Cancel'))
+      await tick(1000)
+      expect(spoken()).not.toContain('shown')
     })
 
     it('leaves no match count waiting once the page has gone', async () => {
@@ -415,15 +411,13 @@ for (const g of GAMES) {
       expect(vi.getTimerCount()).toBe(0)
     })
 
-    if (g.hasCancel) {
-      it('Cancel returns focus to the cell it closed', async () => {
-        await mount(g.Game)
-        await openCell(2, 1)
-        await click(button('Cancel'))
-        expect(input()).toBeNull()
-        expect(focused()).toBe(cellEl(2, 1))
-      })
-    }
+    it('Cancel returns focus to the cell it closed', async () => {
+      await mount(g.Game)
+      await openCell(2, 1)
+      await click(button('Cancel'))
+      expect(input()).toBeNull()
+      expect(focused()).toBe(cellEl(2, 1))
+    })
 
     it('announces a right answer and moves focus to the next empty cell', async () => {
       await mount(g.Game)
@@ -457,10 +451,8 @@ for (const g of GAMES) {
       await openCell(1, 1)
       await type(placed.n)
       expect(rows()).toHaveLength(0)
-      if (g.showsNone) {
-        expect(panelText()).toContain(`${placed.n} is already on the board`)
-        expect(panelText()).not.toContain(g.none)
-      }
+      expect(panelText()).toContain(`${placed.n} is already on the board`)
+      expect(panelText()).not.toContain(g.none)
       await tick(800)
       expect(spoken()).toContain(`${placed.n} is already on the board`)
       expect(spoken()).not.toContain(g.none)
@@ -497,7 +489,7 @@ for (const g of GAMES) {
       for (const [typed, name] of g.folded) {
         await type(typed)
         expect(rows().map(rowName), typed).toContain(name)
-        if (g.showsNone) expect(panelText()).not.toContain(g.none)
+        expect(panelText()).not.toContain(g.none)
       }
       await tick(800)
       const n = rows().length
@@ -520,7 +512,7 @@ for (const g of GAMES) {
       await openCell(1, 1)
       await type(placed.n.replace(/[^A-Za-z]/g, '').toUpperCase())
       expect(rows()).toHaveLength(0)
-      if (g.showsNone) expect(panelText()).toContain(`${placed.n} is already on the board`)
+      expect(panelText()).toContain(`${placed.n} is already on the board`)
       await tick(800)
       expect(spoken()).toContain(`${placed.n} is already on the board`)
       expect(spoken()).not.toContain(g.none)
