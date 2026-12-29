@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getSupabase, mayHaveSession } from './supabaseLoader'
 import { AuthContext } from './AuthContext'
+// Already in the entry chunk, with the account menu.
+import { forgetPoolMemberships } from './usePoolMemberships'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -32,10 +34,16 @@ export function AuthProvider({ children }) {
         if (!signedIn) return
         // Deferred: supabase calls made inside this callback can deadlock the
         // auth lock. Results reference the profile row, which the database
-        // creates along with the account (supabase/core.sql).
+        // creates along with the account (supabase/core.sql). If the sender
+        // doesn't load (offline, a stale deploy), the results stay in their
+        // outbox and the next auth event tries again.
         setTimeout(async () => {
-          const { sendPendingResults } = await import('./saveResult')
-          sendPendingResults(signedIn.id)
+          try {
+            const { sendPendingResults } = await import('./saveResult')
+            await sendPendingResults(signedIn.id)
+          } catch (error) {
+            console.error('Error sending waiting results:', error)
+          }
         }, 0)
       })
       subscription = data.subscription
@@ -61,6 +69,7 @@ export function AuthProvider({ children }) {
       const { error } = await supabase.auth.signOut()
       if (error) throw error
       setUser(null)
+      forgetPoolMemberships() // for whoever uses this computer next
       return true
     } catch (error) {
       console.error('Error signing out:', error)

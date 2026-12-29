@@ -20,7 +20,7 @@ export default class ErrorBoundary extends Component {
     if (!this.state.hasError) return this.props.children
 
     return (
-      <div style={{
+      <main style={{
         minHeight: '100vh',
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
@@ -32,11 +32,14 @@ export default class ErrorBoundary extends Component {
         }}>
           STREAKLE
         </div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginTop: 4 }}>
-          Something went wrong
-        </div>
-        <div style={{ fontSize: 13, color: 'var(--muted)', maxWidth: 320, lineHeight: 1.6 }}>
-          This page hit an unexpected error. Reloading usually fixes it.
+        {/* The page and its focus are gone: only an alert tells a screen reader. */}
+        <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+          <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', margin: '4px 0 0' }}>
+            Something went wrong
+          </h1>
+          <div style={{ fontSize: 13, color: 'var(--muted)', maxWidth: 320, lineHeight: 1.6 }}>
+            This page hit an unexpected error. Reloading usually fixes it.
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
           <button
@@ -60,7 +63,7 @@ export default class ErrorBoundary extends Component {
             Home
           </a>
         </div>
-      </div>
+      </main>
     )
   }
 }

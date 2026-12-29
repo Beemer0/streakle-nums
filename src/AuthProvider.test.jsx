@@ -3,12 +3,13 @@ import { it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 
-const { events, calls, sendPendingResults, getSession, signOut } = vi.hoisted(() => ({
+const { events, calls, sendPendingResults, getSession, signOut, rpc } = vi.hoisted(() => ({
   events: [],
   calls: [],
   sendPendingResults: vi.fn(async (id) => { calls.push(`send:${id}`) }),
   getSession: vi.fn(),
   signOut: vi.fn(),
+  rpc: vi.fn(),
 }))
 
 vi.mock('./saveResult', () => ({ sendPendingResults }))
@@ -27,6 +28,7 @@ vi.mock('./supabase', () => {
         signOut,
       },
       from: () => profiles,
+      rpc,
     },
   }
 })
@@ -47,6 +49,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 
 const { AuthProvider } = await import('./AuthProvider.jsx')
 const { useAuth } = await import('./AuthContext.js')
+const { usePoolMemberships } = await import('./usePoolMemberships.js')
 const SESSION_KEY = 'sb-example-auth-token'
 
 let auth // the context value, for calling signOut from a test
@@ -84,6 +87,26 @@ it("sends the user's waiting results on sign-in, and never touches their profile
   await vi.waitFor(() => expect(events).toHaveLength(1))
   await fire({ user: { id: 'u-1', email: 'a@b.c', user_metadata: {} } })
   expect(calls).toEqual(['send:u-1'])
+})
+
+it('logs a sender that fails to load, and sends what is waiting on the next auth event', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await mount()
+  await vi.waitFor(() => expect(events).toHaveLength(1))
+  // Offline, or a deploy replaced the chunk: the import rejects.
+  const failed = new Error('Failed to fetch dynamically imported module')
+  vi.doMock('./saveResult', () => { throw failed })
+  vi.resetModules()
+  await fire({ user: { id: 'u-1' } })
+  await vi.waitFor(() => expect(log).toHaveBeenCalledWith('Error sending waiting results:', expect.any(Error)))
+  expect(calls).toEqual([])
+
+  vi.doMock('./saveResult', () => ({ sendPendingResults }))
+  vi.resetModules()
+  await fire({ user: { id: 'u-1' } })
+  await vi.waitFor(() => expect(calls).toEqual(['send:u-1']))
+  expect(log).toHaveBeenCalledTimes(1)
+  log.mockRestore()
 })
 
 it('sends nothing without a signed-in user', async () => {
@@ -149,4 +172,53 @@ it('keeps the player signed in when the logout request fails, as the session sta
   expect(await callSignOut()).toBe(false)
   expect(host.textContent).toBe('u-1')
   vi.mocked(console.error).mockRestore()
+})
+
+// ── The pools the account menu knows about ──
+const pools = { current: null }
+function PoolsProbe() {
+  const { poolIds } = usePoolMemberships()
+  useEffect(() => { pools.current = poolIds })
+  return null
+}
+const mountWithPools = () => act(async () => { root.render(<AuthProvider><Probe /><PoolsProbe /></AuthProvider>) })
+const signInAs = (id) => fire({ user: { id, email: `${id}@b.c`, user_metadata: {} } })
+const asMemberOf = (...ids) => rpc.mockImplementation(async (_, { pool }) => ({ data: ids.includes(pool), error: null }))
+
+it("forgets the player's pools once they are signed out, without looking them up again", async () => {
+  asMemberOf('octagon')
+  await mountWithPools()
+  await vi.waitFor(() => expect(events).toHaveLength(1))
+  await signInAs('u-1')
+  await vi.waitFor(() => expect(pools.current).toEqual(['octagon']))
+
+  rpc.mockClear()
+  expect(await callSignOut()).toBe(true)
+  expect(pools.current).toEqual([])
+  expect(rpc).not.toHaveBeenCalled() // nobody is signed in to ask for
+
+  // Signed in again on the same page, they are asked about afresh: the
+  // answer kept from before (a member) is gone.
+  asMemberOf()
+  await signInAs('u-1')
+  await vi.waitFor(() => expect(pools.current).toEqual([]))
+  expect(rpc).toHaveBeenCalled()
+})
+
+it("keeps the player's pools when the sign-out fails", async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  asMemberOf('octagon')
+  await mountWithPools()
+  await vi.waitFor(() => expect(events).toHaveLength(1))
+  await signInAs('u-2')
+  await vi.waitFor(() => expect(pools.current).toEqual(['octagon']))
+
+  rpc.mockClear()
+  signOut.mockResolvedValue({ error: new Error('Failed to fetch') })
+  expect(await callSignOut()).toBe(false)
+  expect(pools.current).toEqual(['octagon'])
+  // The lookup is still shared: another mounted caller asks nothing.
+  await act(async () => { root.render(<AuthProvider><Probe /><PoolsProbe /><PoolsProbe key="late" /></AuthProvider>) })
+  expect(rpc).not.toHaveBeenCalled()
+  log.mockRestore()
 })

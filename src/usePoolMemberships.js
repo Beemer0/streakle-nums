@@ -11,10 +11,16 @@ let cache = null // { userId, promise }
 let refreshes = 0
 const listeners = new Set()
 
+// Drops the cached lookup — for signing out. The mounted callers aren't told
+// to ask again: they may still be showing the player who is leaving.
+export function forgetPoolMemberships() {
+  cache = null
+}
+
 // Drops the cached lookup and re-runs it in every mounted caller — for an
 // in-page join (Octagon's join form), where no page load follows.
 export function refreshPoolMemberships() {
-  cache = null
+  forgetPoolMemberships()
   refreshes += 1
   listeners.forEach(notify => notify())
 }
