@@ -625,6 +625,25 @@ describe('Mines bar and toast once the day is over (F305, F299)', () => {
     expect(document.activeElement).toBe(result())
   })
 
+  it('keeps the same toast up for its full 2.2 s when it comes up twice', async () => {
+    await mount()
+    const toast = () => host.querySelector('.mn-toast')?.textContent
+    const hitMine = async (r) => {
+      await press(cell(generateBoard(TODAY, r).mine.findIndex(Boolean)))
+      await tick(BOOM_MS)
+    }
+    // A first mine on Easy, and another on Medium before the first toast goes.
+    await hitMine(0)
+    await clearRung(0)
+    await press(nextButton())
+    await hitMine(1)
+    expect(toast()).toBe('Back to the opening — 2 attempts left')
+    await tick(2_000)
+    expect(toast()).toBe('Back to the opening — 2 attempts left')
+    await tick(100)
+    expect(toast()).toBeUndefined()
+  })
+
   it('lets taps through the "back to the opening" toast to the header under it', async () => {
     await mount()
     const mine = generateBoard(TODAY, 0).mine.findIndex(Boolean)

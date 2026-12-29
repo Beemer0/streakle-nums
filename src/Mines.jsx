@@ -250,7 +250,8 @@ export default function Mines() {
   const [focusIdx, setFocusIdx] = useState(() => g.board.open)
   const [confetti, setConfetti] = useState([])
   const [live, setLive] = useState({ n: 0, text: '' })
-  const [toast, setToast] = useState(null)
+  const [toast, setToast] = useState(null) // { id, msg }
+  const toastId = useRef(0)
 
   const timeouts = useRef([])
   const pressTimer = useRef(null)
@@ -332,8 +333,9 @@ export default function Mines() {
   const announce = (text) => setLive(l => ({ n: l.n + 1, text }))
   const pushTimeout = (fn, ms) => { timeouts.current.push(setTimeout(fn, ms)) }
   const showToast = useCallback((msg) => {
-    setToast(msg)
-    timeouts.current.push(setTimeout(() => setToast(t => (t === msg ? null : t)), 2200))
+    const id = ++toastId.current
+    setToast({ id, msg })
+    timeouts.current.push(setTimeout(() => setToast(t => (t?.id === id ? null : t)), 2200))
   }, [])
 
   // Whether another tab has played today's ladder on since this one last read
@@ -760,7 +762,7 @@ export default function Mines() {
         )}
       </div>
 
-      {toast && <div className="mn-toast" role="presentation">{toast}</div>}
+      {toast && <div className="mn-toast" role="presentation">{toast.msg}</div>}
       <div className="mn-sr-only" aria-live="polite" aria-atomic="true">{live.text}{live.n % 2 ? '​' : ''}</div>
 
 

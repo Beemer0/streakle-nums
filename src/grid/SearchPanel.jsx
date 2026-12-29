@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { isSecondTap } from '../doubleTap'
 
 const FOCUS_DELAY_MS = 50
 const PINCH_ZOOMED = 1.01
@@ -61,6 +62,7 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
   const panelRef = useRef(null)
   const listRef = useRef(null)
   const submitRef = useRef(null)
+  const tappedAt = useRef(-Infinity) // when a match was last picked with a tap or a click
   const hintId = useId()
 
   useRevealList(panelRef, listRef, shownCount)
@@ -75,6 +77,15 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
     search.choose(answer)
     focusAfterRender(() => submitRef.current)
   }
+  const tapMatch = (e, answer) => {
+    if (e.detail > 0) tappedAt.current = e.timeStamp
+    choose(answer)
+  }
+
+  // A pick closes the list, which brings these two up under the finger: a
+  // double tap's second tap is neither a guess spent nor a search closed.
+  const handleSubmit = (e) => { if (!isSecondTap(e, tappedAt.current)) onSubmit() }
+  const handleCancel = (e) => { if (!isSecondTap(e, tappedAt.current)) onCancel() }
 
   // Escape closes the match list first, then the search (back to its cell).
   const handlePanelKey = (e) => {
@@ -125,7 +136,7 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
         <div ref={listRef} role="group" aria-label={`Matching ${noun}s`} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, marginTop: 4, overflow: 'hidden' }}>
           {matches.map((answer, i) => (
             <Match key={answer.n} game={game} answer={answer} isLast={i === matches.length - 1}
-              onChoose={() => choose(answer)} onKeyDown={e => handleMatchKey(e, i)} />
+              onChoose={e => tapMatch(e, answer)} onKeyDown={e => handleMatchKey(e, i)} />
           ))}
         </div>
       )}
@@ -133,8 +144,8 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
         <div style={{ color: 'var(--text-2)', fontSize: 12, textAlign: 'center', marginTop: 8 }}>{emptyText}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button onClick={onCancel} style={{ flex: 1, background: 'none', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--gold)', cursor: 'pointer', fontSize: 12, padding: '8px' }}>Cancel</button>
-        <SubmitButton ref={submitRef} pick={pick} onSubmit={onSubmit} />
+        <button type="button" onClick={handleCancel} style={{ flex: 1, background: 'none', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--gold)', cursor: 'pointer', fontSize: 12, padding: '8px' }}>Cancel</button>
+        <SubmitButton ref={submitRef} pick={pick} onSubmit={handleSubmit} />
       </div>
     </div>
   )

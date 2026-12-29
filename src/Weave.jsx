@@ -172,7 +172,8 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   const [sel, setSel] = useState(null)
   const [drag, setDrag] = useState(null) // { from, dx, dy, over }
   const [live, setLive] = useState({ n: 0, text: '' })
-  const [toast, setToast] = useState(null)
+  const [toast, setToast] = useState(null) // { id, msg }
+  const toastId = useRef(0)
   const [confetti, setConfetti] = useState([])
   const [focusIdx, setFocusIdx] = useState(ACTIVE[0]) // the board's one tab stop
 
@@ -245,9 +246,10 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   const pushTimeout = (fn, ms) => { timeouts.current.push(setTimeout(fn, ms)) }
   const announce = (text) => setLive(l => ({ n: l.n + 1, text }))
   const showToast = (msg) => {
-    setToast(msg)
+    const id = ++toastId.current
+    setToast({ id, msg })
     announce(msg)
-    pushTimeout(() => setToast(t => (t === msg ? null : t)), 1800)
+    pushTimeout(() => setToast(t => (t?.id === id ? null : t)), 1800)
   }
   const spawnConfetti = () => {
     setConfetti(Array.from({ length: 30 }, (_, i) => ({
@@ -496,7 +498,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
         </ResultCard>
       )}
 
-      {toast && <div className="wv-toast" role="presentation">{toast}</div>}
+      {toast && <div className="wv-toast" role="presentation">{toast.msg}</div>}
       <div className="wv-sr-only" aria-live="polite" aria-atomic="true">{live.text}{live.n % 2 ? '​' : ''}</div>
     </>
   )

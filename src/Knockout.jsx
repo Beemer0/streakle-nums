@@ -52,7 +52,7 @@ function WeightClasses({ fighter }) {
 function ConfirmButton({ ref, pick, onSubmit }) {
   const paint = (e, colour) => { if (pick) e.currentTarget.style.background = colour }
   return (
-    <button ref={ref} onClick={onSubmit} disabled={!pick} style={{
+    <button ref={ref} type="button" onClick={onSubmit} disabled={!pick} style={{
       flex: 2, background: pick ? 'var(--gold)' : 'var(--surface)', border: 'none',
       borderRadius: 8, color: pick ? 'var(--bg)' : 'var(--faint)', fontSize: 14, fontWeight: 700,
       padding: '11px', cursor: pick ? 'pointer' : 'default', transition: 'background 0.15s, color 0.15s',

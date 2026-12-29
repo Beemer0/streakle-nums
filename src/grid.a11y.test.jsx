@@ -774,6 +774,48 @@ for (const g of GAMES) {
       expect(spoken()).not.toContain('shown')
     })
 
+    it('takes the second tap of a double tap on a match for nothing, on Submit or Cancel', async () => {
+      // A tap or a mouse click, unlike a key or el.click(), has a click count.
+      const tap = (el) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+      await mount(g.Game)
+      await openCell(0, 0)
+      await type(wrongFor(0, 0).n)
+      await tap(rows()[0])
+      // The list has closed, and the finger is now over the buttons.
+      await tick(250)
+      await tap(button(g.submit))
+      await tap(button('Cancel'))
+      expect(host.textContent).toContain('9 guesses left')
+      expect(button(g.submit).disabled).toBe(false)
+      expect(input()).not.toBeNull()
+
+      // A tap that is one of its own counts.
+      await tick(300)
+      await tap(button(g.submit))
+      expect(spoken()).toContain('8 guesses remaining')
+      await tap(button('Cancel'))
+      expect(input()).toBeNull()
+    })
+
+    it('never holds back the keyboard: Enter picks, Enter again submits', async () => {
+      await mount(g.Game)
+      await openCell(0, 0)
+      await type(wrongFor(0, 0).n)
+      await press(input(), 'Enter')
+      expect(focused()).toBe(button(g.submit))
+      await click(focused()) // what Enter does on a button
+      expect(spoken()).toContain('8 guesses remaining')
+    })
+
+    it('has only plain buttons in the search panel, which could never submit a form', async () => {
+      await mount(g.Game)
+      await openCell(0, 0)
+      await type(wrongFor(0, 0).n)
+      await click(rows()[0])
+      const buttons = [button('Cancel'), button(g.submit)]
+      expect(buttons.map(b => b.getAttribute('type'))).toEqual(['button', 'button'])
+    })
+
     it('searches again once the box changes after a pick, and a new pick (even the same player) focuses the submit button', async () => {
       await mount(g.Game)
       await openCell(0, 2)

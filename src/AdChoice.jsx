@@ -1,9 +1,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { getAdChoice, setAdChoice, subscribeAdChoice } from './ads'
+import { isSecondTap } from './doubleTap'
 import './AdChoice.css'
-
-// Two taps closer than this may be one double tap.
-const DOUBLE_TAP_MS = 500
 
 const useAdChoice = () => useSyncExternalStore(subscribeAdChoice, getAdChoice)
 
@@ -42,7 +40,7 @@ export function AdAsk({ isPinned = false }) {
 
   useEffect(() => {
     if (isAnswered) return
-    const onPress = (e) => { if (!askRef.current?.contains(e.target)) pressedElsewhere.current = performance.now() }
+    const onPress = (e) => { if (!askRef.current?.contains(e.target)) pressedElsewhere.current = e.timeStamp }
     window.addEventListener('pointerdown', onPress, true)
     return () => window.removeEventListener('pointerdown', onPress, true)
   }, [isAnswered])
@@ -57,9 +55,8 @@ export function AdAsk({ isPinned = false }) {
   // The second tap of a double tap is no answer: the first can close a list
   // above the footer, and bring the question up under the finger.
   const choose = (e, choice) => {
-    const isTap = e.detail > 0
-    if (isTap && performance.now() - pressedElsewhere.current < DOUBLE_TAP_MS) return
-    document.querySelector('footer')?.focus({ preventScroll: isTap })
+    if (isSecondTap(e, pressedElsewhere.current)) return
+    document.querySelector('footer')?.focus({ preventScroll: e.detail > 0 })
     setAdChoice(choice)
   }
 

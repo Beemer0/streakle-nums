@@ -193,6 +193,14 @@ describe('Weave announcements', () => {
     expect(live()).toBe('Same letter — no swap used')
     expect(host.querySelector('.wv-toast').textContent).toBe('Same letter — no swap used')
     expect(stored().left).toBe(9)
+
+    // Again before the note goes: it stays its full 1.8 s from now.
+    await tick(1_000)
+    for (const i of pair) await press(tile(i))
+    await tick(1_000)
+    expect(host.querySelector('.wv-toast')).not.toBeNull()
+    await tick(800)
+    expect(host.querySelector('.wv-toast')).toBeNull()
   })
 })
 
