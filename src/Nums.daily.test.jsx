@@ -122,7 +122,7 @@ const button = (label) => [...host.querySelectorAll('button')].find(el => el.tex
 const ended = () => host.querySelector('.rc-title') !== null
 const stored = () => JSON.parse(localStorage.getItem(KEY))
 
-// The 33 number tiles, in reading order (clue circles aren't draggable).
+// The 40 number tiles, in reading order (clue circles aren't draggable).
 const tiles = () => [...host.querySelectorAll('[draggable]')]
 const tileAt = (r, c) => tiles()[ACTIVE.findIndex(([ar, ac]) => ar === r && ac === c)]
 function boardNow(sc = PZ.sc) {
@@ -277,7 +277,7 @@ describe('Nums daily checkpoint', () => {
     expect(host.textContent).toContain('Solved!')
     expect(button('Share result')).toBeTruthy()
     expect(boardNow()).toEqual(PZ.sol)
-    expect(tiles().filter(el => el.getAttribute('role') === 'button')).toEqual([]) // every tile locked
+    expect(tiles().map(el => el.getAttribute('aria-disabled'))).toEqual(ACTIVE.map(() => 'true')) // every tile locked
     expect(host.textContent).toContain(`Solved — ${PLAN.length - 20} over budget`)
     expect(host.querySelector('[style*="confetti"]')).toBeNull()
     expect(saveResult).toHaveBeenCalledTimes(1)
@@ -296,29 +296,25 @@ describe('Nums daily checkpoint', () => {
     expect(saveResult).not.toHaveBeenCalled()
   })
 
-  it('saves the solve before the checkpoint records it, and a reload mid-swap loses nothing', async () => {
+  it('saves the solve before the checkpoint records it, and a reload mid-swap keeps it', async () => {
     await mount()
     for (const m of PLAN.slice(0, -1)) await swap(m)
     const beforeLast = boardNow()
     const left = 20 - (PLAN.length - 1)
 
-    // Reload while the winning swap is still flying: it never landed.
+    // The result is queued (saveResult runs) before the checkpoint records the
+    // solve, and both as the swap takes off: a reload while it is still flying
+    // neither refunds it nor loses the day.
+    let atSave
+    saveResult.mockImplementation(() => { atSave = stored() })
     const [[r1, c1], [r2, c2]] = PLAN.at(-1)
     await click(tileAt(r1, c1))
     await click(tileAt(r2, c2))
     await tick(200)
+    expect(ended()).toBe(false) // still in the air
     await reload()
-    expect(ended()).toBe(false)
-    expect(boardNow()).toEqual(beforeLast)
-    expect(stored().swaps).toBe(left)
-    expect(saveResult).not.toHaveBeenCalled()
-
-    // When it lands, the result is queued (saveResult runs) before the
-    // checkpoint records the solve.
-    let atSave
-    saveResult.mockImplementation(() => { atSave = stored() })
-    await swap(PLAN.at(-1))
     expect(ended()).toBe(true)
+    expect(boardNow()).toEqual(PZ.sol)
     expect(saveResult).toHaveBeenCalledTimes(1)
     expect(saveResult).toHaveBeenCalledWith({ game: 'nums', puzzleDate: TODAY, completed: true, swaps_used: PLAN.length })
     expect(atSave.board).toEqual(beforeLast)
@@ -468,10 +464,9 @@ describe('Nums daily checkpoint', () => {
     })
   }
 
-  it('drops a swap still in the air when its board goes away, as a reload does', async () => {
+  it('counts a swap still in the air when its board goes away, once', async () => {
     await mount()
     for (const m of PLAN.slice(0, -1)) await swap(m)
-    const before = localStorage.getItem(KEY)
 
     // The winning swap takes off, but another day replaces the board first.
     const [a, b] = PLAN.at(-1)
@@ -483,16 +478,36 @@ describe('Nums daily checkpoint', () => {
     await tick(200) // the pick goes through; the flight has 180 ms left
     expect(boardNow(puzzleFor(PAST).sc)).toEqual(puzzleFor(PAST).sc)
     await tick(500)
-    expect(saveResult).not.toHaveBeenCalled()
-    expect(localStorage.getItem(KEY)).toBe(before)
-
-    // Back on today, the board is as it was before that swap, and it lands now.
-    await pickArchiveDay(TODAY)
-    expect(boardNow()).toEqual(JSON.parse(before).board)
-    await swap(PLAN.at(-1))
-    expect(ended()).toBe(true)
     expect(saveResult).toHaveBeenCalledTimes(1)
     expect(saveResult).toHaveBeenCalledWith({ game: 'nums', puzzleDate: TODAY, completed: true, swaps_used: PLAN.length })
+    expect(stored()).toEqual({ v: 1, date: TODAY, board: PZ.sol, swaps: 20 - PLAN.length })
+
+    // Back on today, the board is solved.
+    await pickArchiveDay(TODAY)
+    expect(boardNow()).toEqual(PZ.sol)
+    expect(ended()).toBe(true)
+    expect(saveResult).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a swap in the air when the player leaves the page, but nothing on a replay', async () => {
+    await mount()
+    await swap(PLAN[0])
+    const [a, b] = PLAN[1]
+    await click(tileAt(...a))
+    await click(tileAt(...b))
+    unmount()
+    expect(stored().swaps).toBe(18)
+    expect(saveResult).not.toHaveBeenCalled()
+
+    await mount()
+    await pickArchiveDay(PAST)
+    const raw = localStorage.getItem(KEY)
+    const past = puzzleFor(PAST)
+    const [c, d] = solvingSwaps(past.sc, past.sol)[0]
+    await click(tileAt(...c))
+    await click(tileAt(...d))
+    unmount()
+    expect(localStorage.getItem(KEY)).toBe(raw)
   })
 
   it('leaves no timer running once it unmounts, in a flight or a celebration', async () => {

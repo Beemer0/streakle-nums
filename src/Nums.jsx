@@ -164,9 +164,8 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
   const wasSolved = useRef(null);
   const timeouts = useRef([]);
 
-  // A swap still in the air when the board goes away (another day picked in
-  // the Archive, say) is dropped, as a reload drops it: it never landed, so
-  // neither the board nor the count in the checkpoint has it.
+  // These timers only draw (a swap is saved as it takes off), so they can
+  // simply stop when the board goes away.
   useEffect(() => {
     const t = timeouts;
     return () => { t.current.forEach(clearTimeout); t.current = []; };
@@ -212,6 +211,17 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
 
   const tileDesc = (b, r, c) => `${b[r][c]}${b[r][c] === solution[r][c] ? ', correct' : ''}`;
 
+  // Saves a swap as it is made, before its flight, so leaving mid-flight
+  // neither refunds it nor loses a solve. The result goes first, then the
+  // checkpoint, in the same step: saveResult queues the result on disk
+  // synchronously, before its first await, so a reload can never restore a
+  // solved board whose result is not queued.
+  const recordSwap = (nb, newSwaps) => {
+    if (!isToday) return;
+    if (isSolved(nb, solution)) saveResult({ game: 'nums', puzzleDate: seedDate, completed: true, swaps_used: budget - newSwaps });
+    writeCheckpoint(seedDate, nb, newSwaps);
+  };
+
   const landSwap = (r1, c1, r2, c2) => {
     const nb = swapTiles(board, [r1,c1], [r2,c2]);
     const newSwaps = swaps - 1;
@@ -227,18 +237,11 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
     if (corrKeys.length) triggerCellAnim(corrKeys,'correctPulse',600);
 
     if (isSolved(nb, solution)) {
-      if (isToday) saveResult({ game: 'nums', puzzleDate: seedDate, completed: true, swaps_used: budget - newSwaps });
       pushTimeout(()=>{ spawnConfetti(); setStarsAnim(true); },100);
       announce(solvedText(newSwaps, budget));
     } else {
       announce(`Swapped. ${capital(cellName(r1,c1))} is now ${tileDesc(nb,r1,c1)}; ${cellName(r2,c2)} is now ${tileDesc(nb,r2,c2)}. ${budgetText(newSwaps)}.`);
     }
-    // Checkpoint after the save and in the same step (the swap only lands
-    // here, once its flight ends). saveResult queues the result on disk
-    // synchronously, before its first await, so the result is queued before
-    // the checkpoint records the solve: a reload can never restore a solved
-    // board whose result is not queued.
-    if (isToday) writeCheckpoint(seedDate, nb, newSwaps);
   };
 
   const doSwap = (r1, c1, r2, c2) => {
@@ -248,6 +251,7 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
     setDragOver(null);
     // Two equal numbers: the board would not change, so it costs nothing.
     if (board[r1][c1] === board[r2][c2]) { showToast('Same number — no swap used'); return; }
+    recordSwap(swapTiles(board, [r1,c1], [r2,c2]), swaps - 1);
     // Reduced motion: no flight, the tiles swap in place at once.
     if (prefersReducedMotion()) { landSwap(r1, c1, r2, c2); return; }
     // Keyed by source cell: unique within a swap, and the list empties before

@@ -18,7 +18,8 @@ const OWN_COLOURS = ['games.js', 'LoginPage.jsx']
 
 describe('design tokens', () => {
   it('are never given a hex alpha suffix', () => {
-    const bad = /var\(--[a-z0-9-]+\)[0-9a-fA-F]{2}\b|\$\{(GOLD|CARD|BORDER|INK|MUTED)\}[0-9a-fA-F]{2}\b/
+    const bad = /var\(--[a-z0-9-]+\)[0-9a-fA-F]{2}\b|\$\{(GOLD|CARD|BORDER|INK|MUTED)\}[0-9a-fA-F]{2}\b|\b(GOLD|CARD|BORDER|INK|MUTED)\s*\+\s*['"`][0-9a-fA-F]{2}\b/
+    for (const text of ['var(--gold)40', '${GOLD}33', "GOLD + '33'"]) expect(text).toMatch(bad)
     expect(sources.filter(([, text]) => bad.test(text)).map(([f]) => f)).toEqual([])
   })
 

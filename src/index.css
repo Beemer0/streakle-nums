@@ -31,8 +31,9 @@
   --gold-deep: #8A6E2E;
 
   /* Game feedback: the right spot / wrong spot / not-in-it trio the word
-     games share. Letters go light on --correct and --absent, dark (--bg) on
-     --present. --present is amber, kept clear of the brand gold. */
+     games share. Letters go dark (--bg) on --correct and --present, light on
+     --absent; light --ink on --correct is 3.66:1, so only for large letters
+     (Weave's tiles). --present is amber, kept clear of the brand gold. */
   --correct: #4F8A47;
   --correct-deep: #2F5E33;     /* solved surfaces, "Copied!" toasts */
   --correct-wash: #1D3424;     /* filled cells in the trivia grids */
