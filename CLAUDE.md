@@ -22,7 +22,7 @@ puzzles every day; signed-in players build streaks.
 - Deployed on Vercel; **pushing to `master` auto-deploys, through a gate**:
   `vercel.json`'s `buildCommand` is `npm run verify` = `npm run lint` →
   `npm run test:coverage` (Vitest + the v8 coverage thresholds in
-  `vite.config.js`) → `node scripts/check-all.mjs --no-timing` (all eight
+  `vite.config.js`) → `node scripts/check-all.mjs --no-timing` (all nine
   puzzle checkers, in parallel, correctness only: their time limits were set
   on a desktop, not Vercel's builders) → `npm run build`. Any failure fails
   the deploy and the previous one stays live, which is easy to miss: run
@@ -45,11 +45,11 @@ puzzles every day; signed-in players build streaks.
 
 ## Layout (src/)
 - Nine game routes: `Faceoff` (NHL), `Gridiron` (NFL), `Knockout` (MMA) — these
-  three share a grid-game pattern; `Words` (Wordle), `Link` (Connections),
+  three are configs for one shared page, `src/grid/GridGame.jsx`; `Words` (Wordle), `Link` (Connections),
   `Nums` (number-swap), `Mines` (no-guess minesweeper ladder), `Weave`
   (Waffle-style word swap), `Scramble` (anagram crossword) — the last
-  three are described below.
-- `Home.jsx` (landing), `main.jsx` (entry: providers + render only), `App.jsx`
+  four are described below.
+- `Home.jsx` (landing), `main.jsx` (entry: providers, render, then `startAds()`), `App.jsx`
   (router + lazy-loaded routes + ErrorBoundary), `LoginPage.jsx`, `Archive.jsx`
   (past-puzzle modal), `UserMenu.jsx`, `PoolHistory.jsx` (`/pools`, below).
   Google refuses sign-in inside social apps' built-in browsers (Instagram,
@@ -80,6 +80,13 @@ puzzles every day; signed-in players build streaks.
   title, the game's own stats as children (`.rc-headline` / `.rc-detail`),
   then Share and "Next: GAME →". Its `ShareButton` owns the share-sheet →
   clipboard → "Copied!" logic — games only pass a `shareText()` builder.
+- Reading rows: PostgREST returns at most 1,000 per request, silently. Any read
+  that can pass that (`game_results`, `fight_picks`) goes through
+  `fetchAllRows(makeQuery, orderBy)` in `pagedFetch.js`, with an order that
+  makes every row's place unique.
+- `PoolLoadError.jsx` is what a pool page shows when a read fails. A failed read
+  must never look like "not a member". Its `failures` prop (a count of failed
+  reads) gives each one a fresh alert.
 - Shared: `AuthContext.js` (`useAuth`), `AuthProvider.jsx` (`signOut()` resolves
   to whether the player is signed out: a failed logout request leaves the
   session stored, so they stay signed in and the account menu says so),
@@ -99,7 +106,10 @@ puzzles every day; signed-in players build streaks.
   `DateLine.jsx` (every game's streak sits on GameShell's date line, live
   day only: it arrives after the board, so a line of its own would push the
   board down mid-play), `evaluate.js` (Wordle logic, tested), `a11y.js` (`clickableProps`),
-  `AwardIcon.jsx`, `ErrorBoundary.jsx`, `validWords.txt` (~14.8k words).
+  `AwardIcon.jsx`, `ErrorBoundary.jsx`, `validWords.txt` (~14.8k words; Words
+  imports it dynamically after the board paints and holds an early guess,
+  unspent, until it arrives, so a test that submits a miss must first await
+  `vi.dynamicImportSettled()`).
 - Accessibility helpers (every game and pool page targets WCAG 2.2 AA; the
   `*.a11y.test.jsx` suites pin names, states, announcements and focus):
   `useAnnouncer.jsx` (`const [announce, liveRegion] = useAnnouncer()` — one
@@ -166,17 +176,20 @@ puzzles every day; signed-in players build streaks.
   generate fresh daily.
   Validate edits with `node scripts/check-words.mjs`, `node scripts/check-link.mjs`
   (also fails on a puzzle outside the schedule or any repeat within 71 days),
-  `node scripts/check-mines.mjs`, `node scripts/check-weave.mjs` and
-  `node scripts/check-scramble.mjs`.
+  `node scripts/check-mines.mjs`, `node scripts/check-weave.mjs`,
+  `node scripts/check-scramble.mjs` and `node scripts/check-nums.mjs`.
 
 ## Conventions
 - Warm "Ink & Gold" palette, defined once as CSS custom properties in the
   `:root` block of `src/index.css` (`--bg`, `--surface`, `--border`, `--gold`,
   `--ink`, `--muted`, …, plus `*-rgb` channels for translucency). Use
   `var(--gold)` / `rgba(var(--gold-rgb),0.2)` — never a palette hex literal, never a
-  hex alpha suffix on a token (`tokens.test.js` enforces both directions).
+  hex alpha suffix on a token. `tokens.test.js` enforces both: no raw hex or
+  `rgb()` in any shipped file but `index.css`, except black and white shadows,
+  `games.js` (each game's own colours) and Google's logo in `LoginPage.jsx`.
   `src/theme.js` exports `GOLD`, `CARD`, … as `var()` strings for JS.
-  Game feedback shares one set: `--correct` (green, light letters),
+  Game feedback shares one set: `--correct` (green, dark letters; light ones only when large, as on Weave's
+  tiles),
   `--present` (amber, kept clear of the brand gold — dark letters),
   `--absent` (warm grey), `--correct-deep`/`--correct-wash` for solved
   surfaces, `--hc-correct`/`--hc-present` for high-contrast mode, and
@@ -209,6 +222,12 @@ puzzles every day; signed-in players build streaks.
   then each batch from its `from`). Pages check answers with
   `fitsOn(boardDate)`: the current data, or whatever the data the board was
   dealt from accepted — so a correction never makes a dealt board harder.
+  The page is shared too: each game passes `defineGridGame` its answers,
+  scoring, art and wording and renders `GridGame` (`GridBoard` holds the
+  play, `SearchPanel` the search, `checkpoint.js` the saved board,
+  `gridCss.js` the layout under the game's class prefix). A module in
+  `src/grid/` must never import a game's answers, or all three pages load them
+  (`GridGame.test.jsx`), and two names there must not differ only by case.
   Search (`src/grid/search.js`, `createNameSearch`, built once per page)
   compares folded names (no case, accents, ł/ø/ß…, dots, apostrophes, hyphens
   or spaces: "tj watt", "Selänne", "O’Reilly" all find the bank's spelling)
@@ -267,7 +286,7 @@ puzzles every day; signed-in players build streaks.
   - Streaks in every game share the date line (`DateLine`): nothing that
     arrives after the board may take height above it.
 
-## Open items (as of 2026-12-16)
+## Open items (as of 2026-12-29)
 Work happens in one session now; everything earlier is on `master`. The IDs
 (F…) are from the 2026-10-21 audit; `git log --grep` finds what fixed the rest.
 - **Owner only** (dashboards and decisions):
@@ -277,33 +296,31 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `https://playstreakle.com` (redirect allowlist to that host), email and
     magic-link sign-ups off (F295, F296); the Google consent screen's app
     name → Streakle (F314).
-  - AdSense: a consent approach (Law 25, EEA), Auto-ads exclusions for
-    `/login` and the pool pages, and whether to load it after `load`
-    (F274, F275). The privacy policy still describes Stripe and
-    subscriptions; rewrite it to match what the site does (F59).
+  - AdSense dashboard: Google's own consent message for the EEA, UK and
+    Switzerland (see "Ads and consent").
+  - Run the 2026-12-28 SQL if the live database doesn't have it yet: the last
+    "Hardening" section of `supabase/octagon.sql` and `core.sql`'s NOT NULLs
+    on `game_results`.
   - A "misaligned Mines board" report (2026-11-06) didn't reproduce on
     current browsers; the only failure found is browsers without
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Octagon, before its first event: paged pick reads and scoped polling
-    (F97, F185), the default event during a live card (F95), editing a
-    fight (F100), same-surname wiki grading (F98), a Lock on a scratched
-    fight (F96), draw/NC colours (F109), rules copy (F104), join errors
-    (F220).
-  - Nums: an extracted, pinned engine and checker (F277), then a swap
-    budget from each board's PAR (F32).
-  - One shared board for the three grid pages (F245); split `Octagon.jsx`
-    (F246).
-  - Weave: swiping on the board to scroll can spend a swap (F258).
-  - Performance: load Words' `validWords.txt` after first paint (F186), a
-    stable vendor chunk (F115).
-  - Polish: toasts slide in off-centre (their keyframes drop
-    `translateX(-50%)`); Scramble's clock across the Archive and a hidden tab
-    as Mines now does; Knockout's "already on the board" is announced but
-    not shown; Link #50's STORM is a pun on "Halle ___".
-  - Coverage measured 90.4 / 84.3 / 87.6 / 93.9 on 2026-10-28; the gate's
-    thresholds (89 / 82 / 86 / 92.5) could move up.
+  - Octagon: rules copy (F104); `bout_order` is count + 1, so it can repeat
+    after a fight is deleted.
+  - Nums: almost every board has other arrangements that also satisfy its rows,
+    columns and sums, but only the hidden one counts, and the how-to doesn't
+    say so (see the Nums section).
+  - A move in a tab left behind on the same day still overwrites the checkpoint
+    in Words, Link, Nums, Weave and the grids (Scramble and Mines ask first, see
+    Mines), so a finished board can reopen there; the saved result can't change.
+  - Grids: on some matches the second tap of a double tap presses the submit
+    button, since the list closes under the finger, and may spend a guess.
+  - Polish: back from an Archive replay, Scramble's clock waits for the next
+    letter or hint (Mines restarts at once); Link #50's STORM is a pun on
+    "Halle ___".
+  - Coverage measured 95.2 / 90.4 / 95.4 / 97.5 on 2026-12-29 (gate: 94 / 89 /
+    94 / 96.5); `Mines.jsx` and `Bracket.jsx` have the most left.
 
 ## World Cup 2026 bracket pool (`/bracket`) — ARCHIVED 2026-10-20
 A private prediction pool for the owner's friends — the site's first multi-user
@@ -352,17 +369,35 @@ defense; a strictly higher score dethrones; an absent champ forfeits), plus
 all-time and last-6-events form tables. All standings are client-side pure
 functions in `src/octagon/scoring.js` (tested).
 
-- UI: `src/Octagon.jsx` (join / Event / Standings / Admin, `oc-*` classes,
-  `noindex`). Fight cards: fighter buttons, method/round chips, lock toggle;
-  post-start they expand to everyone's picks with per-layer grading colors.
+- UI: `src/Octagon.jsx` is the shell (join / Event / Standings / Admin, `oc-*`
+  classes, `noindex`); the views are in `src/octagon/`. Fight cards: fighter
+  buttons, method/round chips, lock toggle; post-start they expand to
+  everyone's picks with per-layer grading colors (none on a draw or NC).
+- `usePool.js` owns the rows: reads (a failed first one shows `PoolLoadError`,
+  never the join form), joining, and polling: every 60 s, only for a member
+  with the tab in view, and only the live event's fights and picks, until 30
+  minutes after it was first seen fully graded (a method, round or correction
+  comes after the last winner). Coming back to the tab re-reads the whole pool.
+  A read that overlaps a write is made again, or it would undo it on screen.
+- `events.js` picks the event shown until the player chooses (or the admin
+  writes to one): a started one not fully graded (for up to 7 days), a graded
+  one until 24 h after its start, the next upcoming, then the latest.
+- `usePickWrites.js` queues saves per fight; a failed one rolls back that pick
+  alone. RLS refuses a delete without an error, so freeing a Lock from a
+  scratched fight checks the rows that came back. `useAdminWrites.js` has the
+  admin's (fights can be edited in place; picks stay with their side).
 - Results are admin-entered (there's no free UFC API). Assisted grading:
   `src/octagon/wiki.js` fetches Wikipedia's CORS-open REST HTML
   (`en.wikipedia.org/api/rest_v1/page/html/<slug>`), DOM-parses the Results
   table and proposes winner/method/round per fight (fuzzy name matches
-  flagged); paste-the-table fallback; the admin confirms each. Tested against
+  flagged; no winner proposed when two fighters share a surname and neither
+  full name matches); paste-the-table fallback; the admin confirms each. Tested against
   a saved UFC 323 fixture in `src/octagon/fixtures/` (the wiki test runs in
   happy-dom via a vitest env pragma).
-- DB: `supabase/octagon.sql` (already applied) — `ufc_events` (`starts_at` =
+- DB: `supabase/octagon.sql` (applied up to its 2026-10-27 section; the
+  2026-12-28 one is an open item until the owner has run it: a pick can't change
+  fight, `updated_at` is the server's, only current members can change or delete
+  a pick, `end_round <= rounds`) — `ufc_events` (`starts_at` =
   the pick lock), `fights`, `fight_picks` (a trigger sets `event_id` from the
   fight and `created_at` on every insert and update, so the created_at
   tie-break can't be forged; one lock per event via a partial unique index) +
@@ -391,19 +426,45 @@ non-members are redirected to `/`; nothing names a pool until membership is
 known. `noindex`.
 - `src/pools.js` is the registry (`POOLS`: id, name, kind, path, emoji) plus
   pure grouping/recap helpers (tested). **A new pool needs an entry there**
-  (alongside its page, its route and a `vercel.json` rewrite — pools are never
-  prerendered); its members then see it automatically, and it
+  (alongside its page, its route, a `vercel.json` rewrite and its path in the
+  `X-Robots-Tag` rule there, plus `App.routing.test.jsx`'s private paths — pools
+  are never prerendered); its members then see it automatically, and it
   moves from Active to Past once it gets a `pool_archive` row — no code change.
 - `src/usePoolMemberships.js` asks `is_member_of(pool)` for each registered
   pool, cached per user per page load and shared by UserMenu and PoolHistory. A pool's in-page join form must call
   `refreshPoolMemberships()` after a successful join (Octagon's does), or the
-  menu item waits for the next page load.
+  menu item waits for the next page load. `signOut()` calls
+  `forgetPoolMemberships()`.
 - `pool_members` RLS is pool-scoped (since 2026-10-21; last section of
   `supabase/schema.sql`): `pm_select` lets a signed-in user read their own rows
   plus the rosters of pools they belong to (`user_id = auth.uid() or
   is_member_of(pool_id)`); guests read nothing. It used to be
   `is_pool_member()` — `wc2026`-only, so World Cup members saw every pool's
   rows and Octagon-only members saw none. Still no write policy.
+
+## Nums — daily number swap (`/nums`)
+A 7×7 board: rows and columns 0/2/4/6 are full (1–7 once each), the nine
+odd/odd cells are clue circles showing the sum of the four tiles around them.
+Swap tiles until the board equals its hidden solution (a tile already right is
+green and locked). Going over the swap budget is allowed; swaps left are stars.
+A swap is saved as it is made, before its flight, so a reload never refunds it.
+`game_results.swaps_used` = swaps really spent, always `completed: true`.
+- `src/nums/engine.js` is a pure ESM module (generation, clues, PAR, budget)
+  imported unchanged by `Nums.jsx`, `engine.test.js` and
+  `scripts/check-nums.mjs`. **Any change to the PRNG, seed, solution, clues or
+  scramble rewrites every board**: `engine.test.js` pins them all through 2030,
+  as first shipped.
+- Budget: `FIXED_BUDGET` (20) before `NUMS_CUTOVER` (2027-01-11), for ever,
+  Archive replays included; from it, the board's PAR + `SPARE_SWAPS` (5), so
+  16–27. PAR is the true minimum (11–22). Three served days needed more than 20
+  (2026-09-14, 2026-10-23, 2026-12-17) and stay as dealt.
+- `src/nums/exactPar.js` is a second PAR solver built another way, used only by
+  the test and the checker so neither trusts the engine's own.
+- The checker replays 2026-05-16..2030-12-31 (exit 1 on a bad solution, clue,
+  scramble, budget or PAR, a board repeated from the cutover, or > 25 ms);
+  extend `--days` before 2031. `--dump DATE` prints a board with its PAR.
+- The stated rules don't pin down one answer: in a sample of 339 days, at least
+  336 have another arrangement that satisfies them. Only green tells them apart.
 
 ## Mines — daily no-guess minesweeper ladder (`/mines`)
 Three date-seeded boards a day (Easy 9×9/10, Medium 10×14/22, Hard 10×24/48)
@@ -435,6 +496,11 @@ mine writes `completed: false`. `game_results.score` = seconds,
   today's dug cells are held in memory only (`heldToday`) and come back, clock
   running, if the checkpoint hasn't changed meanwhile. A hidden tab pauses the
   clock and `resume()` restarts it when the page is visible again.
+  Two tabs share the slot and the one played last holds the day: before it
+  writes, digs or restarts its clock, a tab asks `tookOver()` (Scramble has the
+  same, both on `storedElsewhere` in `checkpointSlot.js`) and shows the slot's
+  ladder if another tab cleared a rung, hit a mine or ended the day (its clock
+  alone never costs a half-dug board). Any new write must ask first.
   The board is a delegated-handler WAI-ARIA grid (roving tabindex, arrows,
   Enter does what a tap does — digs, or flags in Flag mode — F flags, and keys
   with Ctrl/Cmd/Alt pass through to the browser; tap/hold/right-click on
@@ -489,7 +555,13 @@ the puzzle ENDS at 0 swaps (`completed: false`). `game_results.score` = stars,
   high-contrast setting. A touch/pen press starts out captured by its tile,
   so the grid taking the capture fires a bubbling `lostpointercapture`: only
   the grid's own capture loss of the pressing pointer may end a drag
-  (`Weave.drag.test.jsx`), or touch drags never swap.
+  (`Weave.drag.test.jsx`), or touch drags never swap. The board is
+  `touch-action: pan-y`, so a quick vertical swipe scrolls the page and costs
+  nothing; a finger or pen drags at once only sideways, and up or down after a
+  `HOLD_MS` (220 ms) hold. The `touchmove` listener that then stops the page
+  scrolling must stay non-passive and attached before the touch starts. A press
+  within `SCROLL_REST_MS` (100 ms) of a scroll is a finger stopping the page, and
+  lifts nothing.
 
 ## Scramble — daily anagram crossword (`/scramble`)
 One set of 7 letters a day (a shuffled 7-letter root word) and a
@@ -540,7 +612,8 @@ whose cells all fill in counts as found. Score = active time + hint penalty;
   the board by a pool+words signature, so a same-day engine change resets it);
   archive replays never touch it or call `saveResult`; a board finished just
   past midnight saves under the day it was dealt. Keyed by date like Weave;
-  the clock pauses when hidden and on unmount; honours `streakle-hc`.
+  the clock pauses when hidden and on unmount, and runs again when the page is
+  shown if hiding it was what paused it; honours `streakle-hc`.
 - Keyboard: the page's Enter shortcut submits the word, except on a focused
   control (button, link, switch), which Enter activates; typing a letter
   moves focus off such a control first, so "type, then Enter" always
@@ -572,22 +645,56 @@ block.
   and rewrite destinations stay `/`: with `cleanUrls` on, `/index.html` no
   longer resolves (that 404'd the pools on 2026-10-21). Known side effects:
   a wrong-case URL (`/Words`) renders the right page under a 404 status, and
-  `/404` itself is a noindex 200. `public/ads.txt` declares the AdSense
-  publisher ID (the same one as `index.html`'s ad script).
+  `/404` itself is a noindex 200. The rewrite serves the pools Home's HTML, so
+  `vercel.json` also sends them an `X-Robots-Tag: noindex, nofollow` header.
+  `public/ads.txt` declares the AdSense publisher ID (the same one as
+  `index.html`'s `google-adsense-account` meta tag and `src/ads.js`).
+- `vercel.json` sends a `Content-Security-Policy-Report-Only` header on every
+  path. It blocks nothing and has no report endpoint: violations only show in
+  the browser console. A new outside host (images, API, script) must be added
+  to it. Enforcing it is a separate decision, after a look at real ads under it.
+- `staticFiles.test.js` keeps `index.html`'s description, the icons, the
+  manifest and `sitemap.xml` in step with `PAGE_SEO`. The icon is Barlow
+  Condensed's S in gold on ink: `favicon.svg` plus 192/512 px, maskable and
+  apple-touch PNGs drawn from it.
 - Lighthouse SEO scores 100/100 on `/` and `/words` on the deployed site
   (2026-10-21); accessibility is 100 too.
 - Performance (deployed, mobile, 2026-10-23): `/` 89–90 (was 72; FCP
   3.8 → 1.7 s, LCP 5.2 → 3.6 s), `/words` 93–97 (was 76); TBT and CLS ~0.
   What did it: self-hosted fonts (no render-blocking third-party CSS);
   Supabase out of the entry chunk (469.8 KB / 137 KB gzip → 269.6 KB /
-  86 KB gzip; React DOM is most of what's left); a guest's page renders
+  86 KB gzip); a guest's page renders
   without waiting for `getSession()`; and Home's logo rises instead of fading.
   Never fade the page's largest element from opacity 0: Chrome then records
   LCP only when the fade ends, and Lighthouse counts everything fetched
   meanwhile (AdSense) against it.
-- Still open: AdSense (`adsbygoogle.js` + ~170 KB `show_ads_impl`) is the
-  biggest remaining load cost and sets the `test_cookie` third-party cookie
-  that keeps best-practices at 77. Injecting it ~3 s after `load` measured `/`
-  at 96–97 and best-practices at 96 locally, but that's the owner's call
-  (ad timing, and AdSense may look for the static tag). `/words` LCP waits
-  on its chunk, mostly `validWords.txt` (89 KB raw), which could load lazily.
+- Those figures are from when AdSense loaded for everyone (`adsbygoogle.js` +
+  ~170 KB `show_ads_impl`, and the `test_cookie` that kept best-practices at
+  77). Since the opt-in (below) a new visitor loads none of it.
+- Since 2026-12-28 React and the router are in a `vendor` chunk
+  (`codeSplitting` in `vite.config.js`: 226 KB / 72 KB gzip) whose hash
+  survives app-only deploys; the entry chunk is 44 KB / 15 KB gzip, and Words'
+  is 39 KB (was 127 KB) without its word list.
+
+## Ads and consent
+Google ads are opt-in (owner's decision, 2026-12-28). `src/ads.js` is the only
+place the AdSense script comes from: it is added after the page's `load` event,
+and only if `localStorage['streakle-ads']` is `'yes'`. Never put the script
+back in `index.html` (`ads.test.js` fails).
+- `AdChoice.jsx`: `AdAsk` is the question, shown until answered, in French
+  when the browser is. Home pins it to the bottom of the screen (sticky, so it
+  takes its own room at the page's end); every other page has it in
+  `ShellFooter`, where it can't cover a game's controls. `AdSetting` is the
+  switch on `/privacy`. Turning ads off drops their first-party cookies and
+  reloads every open tab they run in (also a page the Back button revives),
+  because a running ad script can't be removed. Answering moves focus to the
+  footer, never to a link: Words leaves Enter to a focused link. A tap within
+  500 ms of one elsewhere is no answer (a double tap on a grid's match list
+  could land on it).
+- Ads are not excluded from `/login` or the pool pages (owner's choice). Page
+  exclusions and Google's own consent message for the EEA, UK and Switzerland
+  are set in the AdSense dashboard.
+- `Privacy.jsx` says what the site really collects, in English and French
+  (`Privacy.test.jsx` holds the two in step). A new service, cookie or stored
+  field changes both languages and the date. Law 25 needs the title and contact
+  of the person in charge there: "Owner of Streakle" and the owner's email.

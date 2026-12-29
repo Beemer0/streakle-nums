@@ -26,7 +26,7 @@ of our own.
 
 ## Running it
 
-You need Node 22.13 or later (22 or 24).
+You need Node 22.18 or later (22 or 24).
 
 ```sh
 npm install
