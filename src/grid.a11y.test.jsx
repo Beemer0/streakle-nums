@@ -774,11 +774,20 @@ for (const g of GAMES) {
       expect(spoken()).not.toContain('shown')
     })
 
-    it('takes the second tap of a double tap on a match for nothing, wherever it lands', async () => {
-      // A tap or a mouse click, unlike a key or el.click(), has a click count.
-      const tap = (el) => act(async () => {
-        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
-      })
+    // A tap or a mouse click, unlike a key or el.click(), has a click count and
+    // a spot on the screen.
+    const SPOT = { clientX: 160, clientY: 400 }
+    const tap = (el, spot = SPOT) => act(async () => {
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...spot }))
+    })
+    // Whether a press is stopped: if not, a mouse's moves focus to what it's on.
+    const isPressStopped = (el, spot = SPOT) => {
+      const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2, ...spot })
+      el.dispatchEvent(e)
+      return e.defaultPrevented
+    }
+
+    it('takes the second tap of a double tap on a match for nothing, whatever has come up under it', async () => {
       const followed = vi.fn((e) => e.preventDefault())
       await mount(g.Game)
       await openCell(0, 0)
@@ -791,26 +800,76 @@ for (const g of GAMES) {
       await tick(250)
       const link = host.querySelector('footer a[href="/privacy"]')
       link.addEventListener('click', followed)
-      for (const el of [button(g.submit), button('Cancel'), cellEl(1, 1), cellEl(0, 0), link]) await tap(el)
+      const nearby = { clientX: SPOT.clientX - 14, clientY: SPOT.clientY + 20 } // no finger lands twice on one pixel
+      for (const el of [button(g.submit), button('Cancel'), cellEl(1, 1), cellEl(0, 0), link]) {
+        await tap(el)
+        await tap(el, nearby)
+      }
       expect(host.textContent).toContain('9 guesses left')
       expect(button(g.submit).disabled).toBe(false)
       expect([input().value, input().getAttribute('aria-label')]).toEqual([picked, asks])
       expect(followed).not.toHaveBeenCalled()
       // Nor does its press take focus off Submit, where Enter is next pressed.
-      const pressOn = (el) => {
-        const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 })
-        el.dispatchEvent(e)
-        return e.defaultPrevented
-      }
-      expect([button('Cancel'), link].map(pressOn)).toEqual([true, true])
+      expect([isPressStopped(button('Cancel')), isPressStopped(link, nearby)]).toEqual([true, true])
+      expect(focused()).toBe(button(g.submit))
 
       // A tap that is one of its own counts.
       await tick(300)
-      expect(pressOn(button(g.submit))).toBe(false)
+      expect(isPressStopped(button(g.submit))).toBe(false)
       await tap(button(g.submit))
       expect(spoken()).toContain('8 guesses remaining')
       await tap(button('Cancel'))
       expect(input()).toBeNull()
+    })
+
+    it('lets a quick click somewhere else on the page through at once', async () => {
+      const elsewhere = { clientX: SPOT.clientX, clientY: SPOT.clientY + 40 }
+      const pick = async (r, c) => {
+        await openCell(r, c)
+        await type(wrongFor(r, c).n)
+        await tick(500) // as long as typing takes: the last pick's tap is over
+        await tap(rows()[0])
+        await tick(100)
+      }
+      await mount(g.Game)
+      await pick(0, 0)
+      expect(isPressStopped(button('Cancel'), elsewhere)).toBe(false)
+      await tap(button('Cancel'), elsewhere)
+      expect(input()).toBeNull()
+
+      await pick(0, 0)
+      const asks = input().getAttribute('aria-label')
+      await tap(cellEl(1, 1), elsewhere)
+      expect(input().value).toBe('')
+      expect(input().getAttribute('aria-label')).not.toBe(asks)
+
+      await pick(0, 0)
+      await tap(button(g.submit), elsewhere)
+      expect(spoken()).toContain('8 guesses remaining')
+    })
+
+    it('knows the same spot again after the pick closes a phone\'s keyboard', async () => {
+      // Closing it slides the page back under a still finger: the spot's
+      // client coordinates move by as much.
+      const nativeViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+      const viewport = { offsetLeft: 0, offsetTop: 220, height: 320, scale: 1, addEventListener: () => {}, removeEventListener: () => {} }
+      Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
+      try {
+        await mount(g.Game)
+        await openCell(0, 0)
+        await type(wrongFor(0, 0).n)
+        await tap(rows()[0], { clientX: 160, clientY: 620 })
+        viewport.offsetTop = 0
+        viewport.height = 548
+        await tick(150)
+        await tap(button('Cancel'), { clientX: 160, clientY: 400 })
+        expect(input()).not.toBeNull()
+        await tap(button('Cancel'), { clientX: 160, clientY: 460 })
+        expect(input()).toBeNull()
+      } finally {
+        if (nativeViewport) Object.defineProperty(window, 'visualViewport', nativeViewport)
+        else delete window.visualViewport
+      }
     })
 
     it('never holds back the keyboard: Enter picks, Enter again submits', async () => {

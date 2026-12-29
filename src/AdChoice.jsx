@@ -53,7 +53,8 @@ export function AdAsk({ isPinned = false }) {
   // footer (a tap doesn't scroll to it). Not to a link in it: Words leaves
   // Enter to a focused link, so the next guess typed would open that page.
   // The second tap of a double tap is no answer: the first can close a list
-  // above the footer, and bring the question up under the finger.
+  // above the footer, and bring the question up under the finger. Consent has
+  // to be meant, so here a tap that quick is no answer wherever the first was.
   const choose = (e, choice) => {
     if (isSecondTap(e, pressedElsewhere.current)) return
     document.querySelector('footer')?.focus({ preventScroll: e.detail > 0 })

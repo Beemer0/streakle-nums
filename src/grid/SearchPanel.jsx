@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { isSecondTap } from '../doubleTap'
+import { isSecondTap, spotOf } from '../doubleTap'
 
 const FOCUS_DELAY_MS = 50
 const PINCH_ZOOMED = 1.01
@@ -32,15 +32,16 @@ function useRevealList(panelRef, listRef, shownCount) {
  * A pick closes the list and shortens the page, so anything can come up under
  * the finger: Submit, Cancel, another cell, the footer's link. The second tap
  * of a double tap on a match is stopped before any of them hears it, press and
- * all: a mouse's would take focus off Submit, and Enter with it.
+ * all: a mouse's would take focus off Submit, and Enter with it. A quick click
+ * anywhere else on the page is meant, and goes through.
  *
  * @returns {(e: import('react').MouseEvent) => void} marks the tap that picked
  */
 function useSecondTapGuard() {
-  const tappedAt = useRef(-Infinity)
+  const firstTap = useRef({ at: -Infinity, spot: undefined })
   useEffect(() => {
     const swallow = (e) => {
-      if (!isSecondTap(e, tappedAt.current)) return
+      if (!isSecondTap(e, firstTap.current.at, firstTap.current.spot)) return
       e.preventDefault()
       e.stopPropagation()
     }
@@ -51,7 +52,7 @@ function useSecondTapGuard() {
       window.removeEventListener('click', swallow, true)
     }
   }, [])
-  return (e) => { if (e.detail > 0) tappedAt.current = e.timeStamp }
+  return (e) => { if (e.detail > 0) firstTap.current = { at: e.timeStamp, spot: spotOf(e) } }
 }
 
 function Match({ game, answer, isLast, onChoose, onKeyDown }) {

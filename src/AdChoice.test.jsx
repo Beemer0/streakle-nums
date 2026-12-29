@@ -78,6 +78,18 @@ describe('the ad question', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('takes no answer from a quick tap even when the first was far away: consent is never hurried', async () => {
+    await render(<><button type="button">A match</button><ShellFooter /></>)
+    const tap = (label, spot) => act(async () => {
+      button(label).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, ...spot }))
+      button(label).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...spot }))
+    })
+    await tap('A match', { clientX: 20, clientY: 20 })
+    await tap('Allow ads', { clientX: 300, clientY: 500 })
+    expect(store[KEY]).toBeUndefined()
+    expect(ask()).not.toBeNull()
+  })
+
   it.each(['yes', 'no'])('is not asked again after "%s"', async (choice) => {
     store[KEY] = choice
     await render(<ShellFooter />)
