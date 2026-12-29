@@ -11,3 +11,21 @@ export function slotHoldsLaterDay(key, date) {
       stored > date && stored <= new Date().toLocaleDateString('en-CA')
   } catch { return false }
 }
+
+// The slot's text as it stands; null when it is empty or storage is blocked.
+export function storedCheckpoint(key) {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+// Two tabs on the same day share the slot, and the one played last holds the
+// day: a tab left behind must not write its older board back, or a finished
+// day reopens. Returns the slot's text if another tab wrote it, null if it is
+// still `ours`: the text the board on screen was read from, or the last this
+// tab wrote.
+export function storedElsewhere(key, ours) {
+  const stored = storedCheckpoint(key)
+  return ours.includes(stored) ? null : stored
+}
+
+// What a game says when it shows another tab's board in place of its own.
+export const TAKEN_OVER = 'Updated from your other tab'

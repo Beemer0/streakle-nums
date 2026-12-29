@@ -503,12 +503,12 @@ async function setVisibility(state) {
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
 }
 
-describe('the clock after the tab is hidden', () => {
-  const tick = (ms) => act(async () => { vi.advanceTimersByTime(ms) })
-  const clock = () => host.querySelector('[role="timer"]').getAttribute('aria-label')
-  const saved = () => JSON.parse(localStorage.getItem('streakle-scramble'))
-  const page = (type) => act(async () => { window.dispatchEvent(new Event(type)) })
+const tick = (ms) => act(async () => { vi.advanceTimersByTime(ms) })
+const clock = () => host.querySelector('[role="timer"]').getAttribute('aria-label')
+const saved = () => JSON.parse(localStorage.getItem('streakle-scramble'))
+const page = (type) => act(async () => { window.dispatchEvent(new Event(type)) })
 
+describe('the clock after the tab is hidden', () => {
   it('stops while the page is hidden and runs again when it is shown, without waiting for a letter', async () => {
     await mount()
     await type(ROOT.slice(0, 2))
@@ -608,6 +608,160 @@ describe('the clock after the tab is hidden', () => {
     await setVisibility('visible')
     await tick(5_000)
     expect(clock()).toBe('Time 0:10')
+  })
+})
+
+// Two tabs on today's board share one checkpoint slot.
+describe('a tab another tab has played past', () => {
+  const ALL = PZ.words.map((_, i) => i)
+  // What another tab leaves in the slot: by default, the board finished.
+  const otherTab = (progress = {}) => {
+    const cp = { v: 2, date: TODAY, sig: `${PZ.pool}:${PZ.words.join(',')}`, found: ALL, hinted: [], hints: 0, acc: 60_000, ...progress }
+    localStorage.setItem('streakle-scramble', JSON.stringify(cp))
+    return cp
+  }
+  const chips = () => host.querySelector('.sc-chips').getAttribute('aria-label')
+  const result = () => host.querySelector('section.rc')
+
+  it('shows the finished board when it is looked at again, and never writes its own over it', async () => {
+    await mount()
+    await type(ROOT[0])
+    await tick(2_000)
+    await setVisibility('hidden')
+    const theirs = otherTab()
+
+    await setVisibility('visible')
+    expect(result()).not.toBeNull()
+    expect(document.activeElement).toBe(result())
+    await tick(5_000)
+    expect(clock()).toBe('Time 1:00')
+    await setVisibility('hidden')
+    await page('pagehide')
+    expect(saved()).toEqual(theirs)
+    // The other tab saved the day; this one has nothing to add.
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it('takes over a board still in play too, its clock stopped until the next letter', async () => {
+    await mount()
+    await type(ROOT[0])
+    await setVisibility('hidden')
+    const theirs = otherTab({ found: [0], hints: 0, acc: 20_000 })
+
+    await setVisibility('visible')
+    expect(chips()).toMatch(/^1 of 6 words found/)
+    expect(host.querySelector('.sc-toast').textContent).toBe('Updated from your other tab')
+    await tick(30_000)
+    expect(clock()).toBe('Time 0:20')
+    expect(saved()).toEqual(theirs)
+
+    // From there it plays on as usual.
+    await type(PZ.words[1])
+    await tick(5_000)
+    await press('Enter')
+    expect(saved()).toMatchObject({ found: expect.arrayContaining([0, 1]) })
+    await setVisibility('hidden')
+    expect(saved().acc).toBe(25_000)
+    await setVisibility('visible')
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:30')
+  })
+
+  it('takes it over on a tab nobody had played in yet', async () => {
+    await mount()
+    otherTab()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    expect(result()).not.toBeNull()
+  })
+
+  // Two windows side by side: this one was never hidden, so nothing told it.
+  // A closing tab fires both events, the second before React has rendered.
+  it('leaves the other tab’s board in the slot when it closes with its clock running', async () => {
+    await mount()
+    await type(ROOT[0])
+    await tick(2_000)
+    const theirs = otherTab()
+    await act(async () => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    expect(saved()).toEqual(theirs)
+    act(() => root.unmount())
+    host.remove()
+    root = null
+    expect(saved()).toEqual(theirs)
+  })
+
+  it.each([
+    ['a found word', async () => { await type(PZ.words[1]); await press('Enter') }],
+    ['a hint', () => click(textButton(`💡 Hint (+${HINT_SECONDS}s)`))],
+  ])('takes the other tab’s board instead of saving %s over it', async (_, move) => {
+    await mount()
+    await type(ROOT[0])
+    await press('Escape')
+    const theirs = otherTab({ found: [0], hinted: [], hints: 2, acc: 20_000 })
+    await move()
+    expect(saved()).toEqual(theirs)
+    expect(chips()).toMatch(/^1 of 6 words found/)
+    expect(host.querySelector('[aria-live="polite"].sc-sr-only').textContent).toContain('Updated from your other tab')
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it('does not record a finish of its own over one already saved', async () => {
+    await mount()
+    for (const w of PZ.words.slice(0, -1)) { await type(w); await press('Enter') }
+    expect(chips()).toMatch(/^5 of 6 words found/)
+    const theirs = otherTab()
+    await type(PZ.words.at(-1))
+    await press('Enter')
+    expect(saveResult).not.toHaveBeenCalled()
+    expect(saved()).toEqual(theirs)
+    expect(result()).not.toBeNull()
+  })
+
+  it('never takes focus out of the open Archive', async () => {
+    await mount()
+    await click(named('Archive'))
+    await setVisibility('hidden')
+    otherTab()
+    await setVisibility('visible')
+    expect(result()).not.toBeNull()
+    expect(document.activeElement.closest('[role="dialog"]')).not.toBeNull()
+  })
+
+  it.each([
+    ['another day’s board', () => otherTab({ date: '2026-10-20' })],
+    ['a board it cannot read', () => localStorage.setItem('streakle-scramble', '{not json')],
+    ['nothing', () => localStorage.removeItem('streakle-scramble')],
+  ])('plays on when the slot holds %s', async (_, change) => {
+    await mount()
+    await type(ROOT[0])
+    await tick(5_000)
+    await setVisibility('hidden')
+    change()
+    await setVisibility('visible')
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:10')
+    await setVisibility('hidden')
+    expect(saved()).toMatchObject({ date: TODAY, found: [], acc: 10_000 })
+  })
+
+  it('leaves an Archive replay alone', async () => {
+    await mount()
+    await click(named('Archive'))
+    await tick(0)
+    await click(host.querySelector('button[title="2026-10-18"]'))
+    await tick(200)
+    const replay = chips()
+    const theirs = otherTab()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    expect(host.textContent).toContain('October 18, 2026')
+    expect(chips()).toBe(replay)
+    expect(result()).toBeNull()
+    expect(saved()).toEqual(theirs)
   })
 })
 

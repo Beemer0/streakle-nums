@@ -12,7 +12,7 @@ import {
   generateBoard, openingState, dig, chord, toggleFlag, isWon, flagCount, formatTime, shareLines,
 } from './mines/engine'
 import { GOLD, CARD, BORDER, INK, MUTED } from './theme'
-import { slotHoldsLaterDay } from './checkpointSlot'
+import { slotHoldsLaterDay, storedCheckpoint, storedElsewhere, TAKEN_OVER } from './checkpointSlot'
 
 const GREEN = 'var(--success)', RED = 'var(--danger)'
 const DIGIT_COLORS = ['var(--mines-digit-1)', 'var(--success-text)', 'var(--danger-text)', 'var(--mines-digit-4)', 'var(--mines-digit-5)', 'var(--mines-digit-6)', 'var(--ink)', 'var(--gold)']
@@ -168,15 +168,11 @@ function writeCheckpoint(seedDate, d) {
   } catch { /* storage unavailable */ }
 }
 
-function storedCheckpoint() {
-  try { return localStorage.getItem(CHECKPOINT_KEY) } catch { return null }
-}
-
 // The board held in memory while the player is away on another day comes
 // back only to the day it was dealt, and only while the checkpoint still says
 // what it said when they left: one another tab moved on wins.
 function heldGameFor(held, seedDate) {
-  return held && held.date === seedDate && storedCheckpoint() === held.saved ? held.game : null
+  return held && held.date === seedDate && storedCheckpoint(CHECKPOINT_KEY) === held.saved ? held.game : null
 }
 
 function freshGame(seedDate, rung = 0) {
@@ -191,6 +187,16 @@ function bootstrap(seedDate, cp) {
   const cells = phase === 'won' ? fullReveal(board) : openingState(board)
   return { board, cells, rung: cp.rung, hits: cp.hits.slice(), acc: cp.acc.slice(), phase, hit: cp.hit }
 }
+
+// Today's ladder as the slot has it, or a fresh one. `from` is the slot's text
+// it was read from, which tells another tab's write from this one's own.
+const loadLadder = (seedDate) => ({ ...bootstrap(seedDate, readCheckpoint(seedDate)), from: storedCheckpoint(CHECKPOINT_KEY) })
+
+// Whether a checkpoint only differs from a ladder in play by its clock: no rung
+// cleared, no mine hit, so a half-dug board is worth more than the difference.
+const isSameAttempt = (g, cp) =>
+  (g.phase === 'ready' || g.phase === 'playing') && cp.phase === 'ready' &&
+  cp.rung === g.rung && cp.hits.every((n, i) => n === g.hits[i])
 
 function buildShareText(g, dateStr) {
   const total = sum(g.acc)
@@ -237,7 +243,7 @@ export default function Mines() {
   const { seedDate, isToday, boardKey, keyFor, selectDate } = useBoardDate()
 
   // One object for the whole game so every transition is a single setState.
-  const [g, setG] = useState(() => bootstrap(seedDate, readCheckpoint(seedDate)))
+  const [g, setG] = useState(() => loadLadder(seedDate))
   const [segStart, setSegStart] = useState(null) // Date.now() when the running clock segment began
   const [now, setNow] = useState(0)
   const [mode, setMode] = useState('dig')
@@ -263,6 +269,8 @@ export default function Mines() {
   const afterMove = useRef(null)
   // Today's board while the player is on another day (see pickDate).
   const heldToday = useRef(null)
+  // The slot's text after this tab's last write.
+  const lastWrite = useRef(null)
 
   const { board, cells, rung, hits, acc, phase, hit } = g
   const spec = RUNGS[rung]
@@ -287,20 +295,11 @@ export default function Mines() {
     return () => { t.current.forEach(clearTimeout); t.current = [] }
   }, [])
 
-  // Archive replay: a fresh ladder for that date, never persisted. Coming
-  // back to today finds the board pickDate held, or else re-bootstraps from
-  // the checkpoint, so a lost day stays lost.
-  const prevKey = useRef(boardKey)
-  useEffect(() => {
-    if (prevKey.current === boardKey) return
-    prevKey.current = boardKey
+  // Puts another ladder on screen in place of this one, with nothing of the
+  // old one left to land on it.
+  const showLadder = useCallback((next, start) => {
     timeouts.current.forEach(clearTimeout)
     timeouts.current = []
-    const held = isToday ? heldGameFor(heldToday.current, seedDate) : null
-    if (isToday) heldToday.current = null
-    const next = held ?? (isToday ? bootstrap(seedDate, readCheckpoint(seedDate)) : freshGame(seedDate))
-    // A held board still in play carries on, and its clock with it.
-    const start = next.phase === 'playing' && document.visibilityState !== 'hidden' ? Date.now() : null
     setG(next)
     setSegStart(start)
     setNow(start ?? 0)
@@ -308,15 +307,63 @@ export default function Mines() {
     setConfetti([])
     setLive({ n: 0, text: '' })
     setToast(null)
-  }, [boardKey, isToday, seedDate])
+  }, [])
 
-  const persist = (d) => { if (isToday) writeCheckpoint(seedDate, d) }
+  // Archive replay: a fresh ladder for that date, never persisted. Coming
+  // back to today finds the board pickDate held, or else re-bootstraps from
+  // the checkpoint, so a lost day stays lost.
+  const prevKey = useRef(boardKey)
+  useEffect(() => {
+    if (prevKey.current === boardKey) return
+    prevKey.current = boardKey
+    const held = isToday ? heldGameFor(heldToday.current, seedDate) : null
+    if (isToday) heldToday.current = null
+    const next = held ?? (isToday ? loadLadder(seedDate) : freshGame(seedDate))
+    // A held board still in play carries on, and its clock with it.
+    const start = next.phase === 'playing' && document.visibilityState !== 'hidden' ? Date.now() : null
+    showLadder(next, start)
+  }, [boardKey, isToday, seedDate, showLadder])
+
+  const persist = useCallback((d) => {
+    if (!isToday) return
+    writeCheckpoint(seedDate, d)
+    lastWrite.current = storedCheckpoint(CHECKPOINT_KEY)
+  }, [isToday, seedDate])
   const announce = (text) => setLive(l => ({ n: l.n + 1, text }))
   const pushTimeout = (fn, ms) => { timeouts.current.push(setTimeout(fn, ms)) }
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
     setToast(msg)
-    pushTimeout(() => setToast(t => (t === msg ? null : t)), 2200)
-  }
+    timeouts.current.push(setTimeout(() => setToast(t => (t === msg ? null : t)), 2200))
+  }, [])
+
+  // Whether another tab has played today's ladder on since this one last read
+  // or wrote it. `from` changes only with the render that shows that ladder,
+  // so a closing tab's second event still sees the difference.
+  const playedElsewhere = useCallback(() => {
+    if (!isToday || dayOver || !storedElsewhere(CHECKPOINT_KEY, [g.from, lastWrite.current])) return false
+    const cp = readCheckpoint(seedDate)
+    return cp !== null && !isSameAttempt(g, cp)
+  }, [isToday, dayOver, g, seedDate])
+  // If it has, shows that ladder, clock stopped (as after a reload), and returns
+  // true: whatever this tab was about to do was for a board it no longer has.
+  // Asked before anything is written, or the older ladder here would hand back
+  // the other tab's attempts, or reopen a day it ended.
+  const tookOver = useCallback(() => {
+    if (!playedElsewhere()) return false
+    const next = loadLadder(seedDate)
+    const over = next.phase === 'won' || next.phase === 'lost'
+    // Focus on the board, or on a Next that goes, moves to the new board's Tab stop.
+    const onBoard = Boolean(gridRef.current?.contains(document.activeElement)) || document.activeElement === nextRef.current
+    showLadder(next, null)
+    showToast(TAKEN_OVER)
+    afterMove.current = {
+      phase: next.phase,
+      rung: next.rung,
+      target: () => (over ? resultRef.current : onBoard ? gridRef.current?.querySelector(`[data-idx="${next.board.open}"]`) : null),
+      say: `${TAKEN_OVER}.`,
+    }
+    return true
+  }, [playedElsewhere, seedDate, showLadder, showToast])
 
   // An earlier render's effects can run after a move is set: a clock tick's,
   // say, which React runs a task after laying it out, or first thing before
@@ -410,8 +457,9 @@ export default function Mines() {
   }
 
   const play = (res) => {
+    if (res.hit < 0 && res.cells === cells) return
+    if (tookOver()) return
     if (res.hit >= 0) { explode(res.hit); return }
-    if (res.cells === cells) return
     if (isWon(board, res.cells)) { clearRung(res.cells); return }
     if (segStart === null) { const t = Date.now(); setSegStart(t); setNow(t) }
     setG({ ...g, cells: res.cells, phase: 'playing' })
@@ -457,24 +505,25 @@ export default function Mines() {
   // counts and the ladder survives a reload. The board stays in play here
   // ('ready' only on disk, as after a reload), so resume can tell it apart.
   const pause = useCallback(() => {
-    if (segStart === null) return
+    if (segStart === null || tookOver()) return
     const accNext = acc.slice()
     accNext[rung] += Math.max(0, Date.now() - segStart)
     const next = { ...g, acc: accNext }
     setG(next)
     setSegStart(null)
-    if (isToday) writeCheckpoint(seedDate, { ...next, phase: 'ready' })
-  }, [segStart, acc, rung, g, isToday, seedDate])
+    persist({ ...next, phase: 'ready' })
+  }, [segStart, acc, rung, g, tookOver, persist])
 
   // Back on screen, a board in play runs its clock again without waiting for
   // a dig: thinking time is play time. A board nobody has dug yet still
-  // starts at its first dig; a cleared or finished one stays stopped.
+  // starts at its first dig; a cleared or finished one stays stopped, and so
+  // does the clock of a ladder another tab has played on.
   const resume = useCallback(() => {
-    if (phase !== 'playing' || segStart !== null) return
+    if (tookOver() || phase !== 'playing' || segStart !== null) return
     const t = Date.now()
     setSegStart(t)
     setNow(t)
-  }, [phase, segStart])
+  }, [tookOver, phase, segStart])
 
   useEffect(() => {
     const onVis = () => (document.visibilityState === 'hidden' ? pause() : resume())
@@ -493,12 +542,14 @@ export default function Mines() {
   // first, as a tab hide does, so a round-trip never zeroes the clock. The
   // board itself is held in memory, never on disk (the checkpoint holds no
   // cells), so coming back finds it as it was; a reload still costs it. A
-  // blast in progress isn't held: its checkpoint already has the outcome.
+  // blast in progress isn't held: its checkpoint already has the outcome. Nor
+  // is a ladder another tab has played past: coming back loads that one.
   const pickDate = (date) => {
     if (isToday && keyFor(date) !== boardKey) {
       const kept = { ...g, acc: foldTime() }
-      if (segStart !== null) writeCheckpoint(seedDate, { ...kept, phase: 'ready' })
-      heldToday.current = phase === 'exploded' ? null : { date: seedDate, game: kept, saved: storedCheckpoint() }
+      const older = playedElsewhere()
+      if (segStart !== null && !older) persist({ ...kept, phase: 'ready' })
+      heldToday.current = older || phase === 'exploded' ? null : { date: seedDate, game: kept, saved: storedCheckpoint(CHECKPOINT_KEY) }
     }
     selectDate(date)
   }

@@ -829,3 +829,161 @@ describe('Mines clock after the tab is hidden (F43)', () => {
     expect(clock()).toBe(cleared)
   })
 })
+
+// Two tabs on today's ladder share one checkpoint slot.
+describe('Mines in a tab another tab has played past', () => {
+  // What another tab leaves in the slot: by default, the day lost on Easy.
+  const otherTab = (progress = {}) => {
+    const cp = { v: 1, date: TODAY, rung: 0, hits: [MAX_ATTEMPTS, 0, 0], acc: [60_000, 0, 0], phase: 'lost', hit: generateBoard(TODAY, 0).mine.findIndex(Boolean), ...progress }
+    localStorage.setItem('streakle-mines', JSON.stringify(cp))
+    return cp
+  }
+  const EASY_CLEARED = { rung: 1, hits: [1, 0, 0], phase: 'ready', hit: -1 }
+  const attempts = () => host.querySelector('.mn-pips')?.getAttribute('aria-label')
+  const toast = () => host.querySelector('.mn-toast')?.textContent
+  // A closing tab fires both events, the second before React has rendered.
+  const closeTab = () => act(async () => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('pagehide'))
+  })
+
+  it('shows the day lost when it is looked at again, and never hands the attempts back', async () => {
+    await mount({ strict: true })
+    await press(cell(firstDig(0)))
+    await tick(2_000)
+    await setVisibility('hidden')
+    const theirs = otherTab()
+
+    await setVisibility('visible')
+    expect(result()).not.toBeNull()
+    expect(document.activeElement).toBe(result())
+    await tick(5_000)
+    expect(clock()).toBe('Time 1:00')
+    await closeTab()
+    expect(checkpoint()).toEqual(theirs)
+    // The other tab saved the day; this one has nothing to add.
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it('moves on to the rung the other tab reached, its clock stopped until the next dig', async () => {
+    await mount({ strict: true })
+    await press(cell(firstDig(0)))
+    await setVisibility('hidden')
+    const theirs = otherTab(EASY_CLEARED)
+
+    await setVisibility('visible')
+    expect(rungName()).toBe('Medium')
+    expect(toast()).toBe('Updated from your other tab')
+    // Focus was on the board: it stays there, on the new one's Tab stop.
+    const open = cell(generateBoard(TODAY, 1).open)
+    expect(document.activeElement).toBe(open)
+    expect(open.getAttribute('tabindex')).toBe('0')
+    await tick(30_000)
+    expect(clock()).toBe('Time 0:00')
+    expect(liveText()).toContain('Updated from your other tab')
+    expect(checkpoint()).toEqual(theirs)
+
+    await press(cell(firstDig(1)))
+    await tick(5_000)
+    await setVisibility('hidden')
+    expect(checkpoint()).toEqual({ ...theirs, acc: [60_000, 5_000, 0] })
+    await setVisibility('visible')
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:10')
+  })
+
+  it('moves on from a rung it had cleared itself, before Next is pressed', async () => {
+    await mount({ strict: true })
+    await clearRung(0)
+    await setVisibility('hidden')
+    otherTab({ rung: 1, hits: [0, 2, 0], phase: 'ready', hit: -1 })
+    await setVisibility('visible')
+    expect(rungName()).toBe('Medium')
+    expect(attempts()).toBe('1 attempt left')
+    expect(document.activeElement).toBe(cell(generateBoard(TODAY, 1).open))
+  })
+
+  it('leaves the other tab’s ladder in the slot when it closes with its clock running', async () => {
+    await mount({ strict: true })
+    await press(cell(firstDig(0)))
+    await tick(2_000)
+    const theirs = otherTab()
+    await closeTab()
+    expect(checkpoint()).toEqual(theirs)
+  })
+
+  // `play` plays up to the tile whose dig would be saved, and returns it.
+  it.each([
+    ['a mine hit', async () => { await press(cell(firstDig(0))); return generateBoard(TODAY, 0).mine.findIndex(Boolean) }],
+    ['a cleared board', () => digToLast(0)],
+  ])('takes the other tab’s ladder instead of saving %s over it', async (_, play) => {
+    await mount({ strict: true })
+    const next = await play()
+    const theirs = otherTab(EASY_CLEARED)
+    await press(cell(next))
+    expect(checkpoint()).toEqual(theirs)
+    expect(rungName()).toBe('Medium')
+    expect(attempts()).toBe('3 attempts left')
+    expect(toast()).toBe('Updated from your other tab')
+    await tick(BOOM_MS)
+    expect(rungName()).toBe('Medium')
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it('keeps its half-dug board when the other tab only ran the clock', async () => {
+    await mount({ strict: true })
+    const safe = firstDig(0)
+    await press(cell(safe))
+    await tick(5_000)
+    await setVisibility('hidden')
+    otherTab({ rung: 0, hits: [0, 0, 0], acc: [9_000, 0, 0], phase: 'ready', hit: -1 })
+    await setVisibility('visible')
+    await tick(5_000)
+    expect(cell(safe).classList.contains('mn-hidden')).toBe(false)
+    expect(clock()).toBe('Time 0:10')
+    expect(toast()).toBeUndefined()
+  })
+
+  it('drops the board it held for an Archive visit, and saves nothing over the other tab', async () => {
+    await mount({ strict: true })
+    await press(cell(firstDig(0)))
+    await tick(2_000)
+    const theirs = otherTab(EASY_CLEARED)
+    await pickArchiveDay(PAST)
+    expect(checkpoint()).toEqual(theirs)
+    await pickArchiveDay(TODAY)
+    expect(rungName()).toBe('Medium')
+  })
+
+  it.each([
+    ['another day’s ladder', () => otherTab({ date: '2026-10-20' })],
+    ['a ladder it cannot read', () => localStorage.setItem('streakle-mines', '{not json')],
+    ['nothing', () => localStorage.removeItem('streakle-mines')],
+  ])('plays on when the slot holds %s', async (_, change) => {
+    await mount({ strict: true })
+    const safe = firstDig(0)
+    await press(cell(safe))
+    await tick(5_000)
+    await setVisibility('hidden')
+    change()
+    await setVisibility('visible')
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:10')
+    expect(cell(safe).classList.contains('mn-hidden')).toBe(false)
+    await setVisibility('hidden')
+    expect(checkpoint()).toMatchObject({ date: TODAY, hits: [0, 0, 0], acc: [10_000, 0, 0], phase: 'ready' })
+  })
+
+  it('leaves an Archive replay alone', async () => {
+    await mount({ strict: true })
+    await pickArchiveDay(PAST)
+    const theirs = otherTab()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    expect(host.textContent).toContain('October 18, 2026')
+    expect(attempts()).toBe('3 attempts left')
+    expect(result()).toBeNull()
+    expect(checkpoint()).toEqual(theirs)
+  })
+})

@@ -13,7 +13,7 @@ import {
   generatePuzzle, boardCells, cellKey, cellsOf, revealedCells, completeFound, nextHint,
   scoreSeconds, formatTime, shareLine,
 } from './scramble/engine'
-import { slotHoldsLaterDay } from './checkpointSlot'
+import { slotHoldsLaterDay, storedCheckpoint, storedElsewhere, TAKEN_OVER } from './checkpointSlot'
 
 const DARK_INK = 'var(--bg)'
 // Found letters and hinted letters. Phone cells are 13–18px, so every pair
@@ -202,12 +202,16 @@ function readCheckpoint(date, pz, cells) {
 // was dealt, so a write never replaces a later day's checkpoint (YYYY-MM-DD
 // strings compare as dates) — its next move, or its clock pausing, would
 // wipe today's progress.
-function writeCheckpoint(date, pz, g) {
+function writeCheckpoint(date, pz, { found, hinted, hints, acc }) {
   try {
     if (slotHoldsLaterDay(CHECKPOINT_KEY, date)) return
-    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ v: CHECKPOINT_VERSION, date, sig: boardSig(pz), ...g }))
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ v: CHECKPOINT_VERSION, date, sig: boardSig(pz), found, hinted, hints, acc }))
   } catch { /* storage unavailable */ }
 }
+
+// Today's board as the slot has it, or a fresh one. `from` is the slot's text
+// it was read from, which tells another tab's write from this one's own.
+const loadGame = (date, pz, cells) => ({ ...(readCheckpoint(date, pz, cells) ?? freshGame()), from: storedCheckpoint(CHECKPOINT_KEY) })
 
 function readHc() {
   try { return localStorage.getItem(HC_KEY) === '1' } catch { return false }
@@ -264,7 +268,7 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   const cells = useMemo(() => boardCells(pz), [pz])
   const { order: wordOrder, num } = useMemo(() => wordNumbers(pz), [pz])
 
-  const [g, setG] = useState(() => (isToday && readCheckpoint(seedDate, pz, cells)) || freshGame())
+  const [g, setG] = useState(() => (isToday ? loadGame(seedDate, pz, cells) : freshGame()))
   const [guess, setGuess] = useState([])         // pool tile indices, in spelling order
   const [order, setOrder] = useState(() => identity(POOL_SIZE))
   const [segStart, setSegStart] = useState(null) // Date.now() when the running clock segment began
@@ -281,6 +285,7 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   const resultRef = useRef(null)
   const wasDone = useRef(null)
   const pausedByHiding = useRef(false)       // a running clock the hidden page stopped
+  const lastWrite = useRef(null)             // the slot's text after this tab's last write
 
   const { found, hinted, hints, acc } = g
   const done = found.length === BOARD_WORDS
@@ -301,21 +306,45 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   }, [])
 
   // Finishing unmounts the rack and controls; move focus to the result so
-  // keyboard and screen-reader users land somewhere (not on a reload).
+  // keyboard and screen-reader users land somewhere (not on a reload, nor out
+  // of an open dialog: another tab's finish can arrive under the Archive).
   useEffect(() => {
-    if (wasDone.current === false && done) resultRef.current?.focus()
+    if (wasDone.current === false && done && !document.activeElement?.closest('[role="dialog"]')) resultRef.current?.focus()
     wasDone.current = done
   }, [done])
 
   const pushTimeout = (fn, ms) => { timeouts.current.push(setTimeout(fn, ms)) }
-  const announce = (text) => setLive(l => ({ n: l.n + 1, text }))
-  const showToast = (msg, ms = 1800) => {
+  const announce = useCallback((text) => setLive(l => ({ n: l.n + 1, text })), [])
+  const showToast = useCallback((msg, ms = 1800) => {
     const id = ++toastId.current
     setToast({ id, msg })
     announce(msg)
-    pushTimeout(() => setToast(t => (t?.id === id ? null : t)), ms)
-  }
-  const persist = (next) => { if (isToday) writeCheckpoint(seedDate, pz, next) }
+    timeouts.current.push(setTimeout(() => setToast(t => (t?.id === id ? null : t)), ms))
+  }, [announce])
+  const persist = useCallback((next) => {
+    if (!isToday) return
+    writeCheckpoint(seedDate, pz, next)
+    lastWrite.current = storedCheckpoint(CHECKPOINT_KEY)
+  }, [isToday, seedDate, pz])
+  // If another tab has played today's board on since this one last read or
+  // wrote it, shows that board, clock stopped (as after a reload), and returns
+  // true: whatever this tab was about to do was for a board it no longer has.
+  // Asked before anything is written, or the older board here would wipe the
+  // other tab's words, or its finish. `from` changes only with the render that
+  // shows the board, so a closing tab's second event still sees the difference.
+  const tookOver = useCallback(() => {
+    if (!isToday || done || !storedElsewhere(CHECKPOINT_KEY, [g.from, lastWrite.current])) return false
+    if (!readCheckpoint(seedDate, pz, cells)) return false
+    clearTimeout(shakeTimer.current)
+    shakeTimer.current = null
+    pausedByHiding.current = false
+    setShake(false)
+    setGuess([])
+    setSegStart(null)
+    setG(loadGame(seedDate, pz, cells))
+    showToast(TAKEN_OVER)
+    return true
+  }, [isToday, done, g.from, seedDate, pz, cells, showToast])
   const spawnConfetti = () => {
     setConfetti(Array.from({ length: 30 }, (_, i) => ({
       id: i, x: 20 + Math.random() * 60, delay: Math.random() * 700,
@@ -401,7 +430,7 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   }
 
   const submit = () => {
-    if (done || settleShake() || !guess.length) return
+    if (done || settleShake() || !guess.length || tookOver()) return
     if (guessWord.length < MIN_LEN) { reject(`Words are ${MIN_LEN}+ letters`); return }
     const i = pz.words.indexOf(guessWord)
     if (i < 0) { reject('Not on the board'); return }
@@ -416,7 +445,7 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   }
 
   const hint = () => {
-    if (done) return
+    if (done || tookOver()) return
     settleShake()
     const cell = nextHint(pz, revealed, randomUnit)
     if (!cell) return
@@ -464,26 +493,27 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   // Archive date switch), so backgrounded time never counts and the clock
   // survives a reload.
   const pause = useCallback(() => {
-    if (segStart === null) return
+    if (segStart === null || tookOver()) return
     const next = { ...g, acc: g.acc + Math.max(0, Date.now() - segStart) }
     pausedByHiding.current = true
     setG(next)
     setSegStart(null)
-    if (isToday) writeCheckpoint(seedDate, pz, next)
-  }, [segStart, g, isToday, seedDate, pz])
+    persist(next)
+  }, [segStart, g, tookOver, persist])
 
   // Back on screen, the clock pause() stopped runs again without waiting for
   // a letter: thinking time is play time (as in Mines). A clock the player
   // hasn't started, or a finished board's, was never paused, so it stays
-  // stopped. A frozen page can come back before React has rendered the pause,
-  // so this reads no state.
+  // stopped, and so does the clock of a board another tab has played on. A
+  // frozen page can come back before React has rendered the pause, so whether
+  // the clock was paused is a ref, not state.
   const resume = useCallback(() => {
-    if (!pausedByHiding.current || document.visibilityState === 'hidden') return
+    if (document.visibilityState === 'hidden' || tookOver() || !pausedByHiding.current) return
     pausedByHiding.current = false
     const t = Date.now()
     setSegStart(t)
     setNow(t)
-  }, [])
+  }, [tookOver])
 
   const pauseRef = useRef(pause)
   useEffect(() => { pauseRef.current = pause })

@@ -32,6 +32,7 @@ const MAX_STARS = MAX_SWAPS - PAR
 const SWAP_MS = 280
 const DRAG_START_PX = { mouse: 6, pen: 6, touch: 10 } // fingers jitter more
 const HOLD_MS = 220 // a still finger or pen lifts its tile after this
+const SCROLL_REST_MS = 100 // no scroll event for this long: the page is at rest
 // What the end says waits this long after focus moves to the result: screen
 // readers cut off a live message that arrives together with a focus change,
 // but queue one that arrives once the focus speech has begun.
@@ -179,6 +180,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   const tileEls = useRef([])
   const press = useRef(null)      // { idx, x, y, id, type, slot, dragging }
   const holdTimer = useRef(null)  // lifts the pressed tile (touch and pen)
+  const scrolledAt = useRef(-Infinity) // when the page last scrolled
   const flip = useRef(null)       // { a, b, ghost } — the swap to animate after render
   const suppressClickUntil = useRef(0)
   const timeouts = useRef([])
@@ -202,6 +204,12 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     if (wasPlaying.current && !playing && !document.activeElement?.closest('[role="dialog"]')) resultRef.current?.focus()
     wasPlaying.current = playing
   }, [playing])
+
+  useEffect(() => {
+    const onScroll = () => { scrolledAt.current = performance.now() }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   // While a tile is lifted the page must not scroll under the finger. React
   // listens for touchmove passively, so this one is added by hand; it has to
@@ -297,7 +305,9 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   // one is the browser's (touch-action: pan-y; it cancels the pointer), and
   // dragging up or down first takes a hold of HOLD_MS, which lifts the tile.
   // The hold must come first: a page that has begun to scroll can't be
-  // stopped. The grid captures the pointer only once dragging, so taps keep
+  // stopped. A finger that lands while the page is still coasting is stopping
+  // it, not playing: that press lifts nothing, however long it rests.
+  // The grid captures the pointer only once dragging, so taps keep
   // their normal click target. A new primary press, a released button, a
   // cancel of the press's pointer or the grid losing its capture ends a drag,
   // so a tile can never stay stuck mid-air. A touch or pen press starts out
@@ -327,6 +337,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     const el = e.target.closest?.('[data-idx]')
     const i = el ? Number(el.dataset.idx) : -1
     if (i < 0 || !movable(i) || (e.pointerType === 'mouse' && e.button !== 0)) return
+    if (e.pointerType !== 'mouse' && performance.now() - scrolledAt.current < SCROLL_REST_MS) return
     const p = { idx: i, x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType, slot: el.getBoundingClientRect(), dragging: false }
     press.current = p
     if (p.type === 'mouse') return

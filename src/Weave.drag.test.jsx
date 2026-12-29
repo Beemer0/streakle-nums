@@ -449,6 +449,53 @@ describe('Weave touch: scrolling the page from the board (F258)', () => {
     nothingSpent(before)
   })
 
+  // A finger that lands on a page still coasting from a fling is stopping it.
+  describe('on a page still scrolling', () => {
+    const scroll = () => act(async () => { window.dispatchEvent(new Event('scroll')) })
+
+    it.each(['touch', 'pen'])('never lifts or swaps the tile a %s press stops it on, however long it rests', async (pointerType) => {
+      await mount()
+      const [a, b] = pickPair()
+      const before = board()
+      await click(tile(a)) // selected, so the next tile tapped would swap
+      await scroll()
+      await tick(50)
+      await pointer('pointerdown', tile(b), { ...centre(b), pointerType })
+      await tick(HOLD_MS)
+      expect(tile(b).classList.contains('wv-drag')).toBe(false)
+      await pointer('pointerup', tile(b), { ...centre(b), pointerType, buttons: 0 })
+      expect(captures).toEqual([])
+      nothingSpent(before)
+      expect(tile(a).getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('drags as usual once it has come to rest', async () => {
+      await mount()
+      const [a, b] = pickPair()
+      const before = board()
+      await scroll()
+      await tick(150)
+      await startDrag(a)
+      await pointer('pointermove', grid(), centre(b))
+      await pointer('pointerup', grid(), { ...centre(b), buttons: 0 })
+      expect(board()[b]).toBe(before[a])
+    })
+
+    it('still takes a click, and a mouse drag', async () => {
+      await mount()
+      const [a, b] = pickPair()
+      const before = board()
+      await scroll()
+      await click(tile(a))
+      expect(tile(a).getAttribute('aria-pressed')).toBe('true')
+      await click(tile(a))
+      await startDrag(a, { pointerType: 'mouse' })
+      await pointer('pointermove', grid(), { ...centre(b), pointerType: 'mouse' })
+      await pointer('pointerup', grid(), { ...centre(b), pointerType: 'mouse', buttons: 0 })
+      expect(board()[b]).toBe(before[a])
+    })
+  })
+
   it('leaves the mouse as it was: vertical drags need no hold, and holding lifts nothing', async () => {
     await mount()
     const [a, b] = pickColumnPair()

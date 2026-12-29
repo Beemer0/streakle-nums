@@ -1,5 +1,5 @@
 import { it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { slotHoldsLaterDay } from './checkpointSlot'
+import { slotHoldsLaterDay, storedCheckpoint, storedElsewhere } from './checkpointSlot'
 
 const slot = new Map()
 vi.stubGlobal('localStorage', { getItem: (k) => slot.get(k) ?? null })
@@ -34,4 +34,24 @@ it('never lets an empty or unreadable slot block a write', () => {
   expect(slotHoldsLaterDay('streakle-test', '2026-10-21')).toBe(false)
   store({ date: 20261022 })
   expect(slotHoldsLaterDay('streakle-test', '2026-10-21')).toBe(false)
+})
+
+it('returns what another tab has stored since this one last read or wrote the slot', () => {
+  store('theirs')
+  expect(storedElsewhere('streakle-test', ['read', 'written'])).toBe('theirs')
+  expect(storedElsewhere('streakle-test', [null, undefined])).toBe('theirs')
+})
+
+it('finds nothing from elsewhere in text this tab read or wrote, or in an empty slot', () => {
+  expect(storedElsewhere('streakle-test', ['read', 'written'])).toBe(null)
+  store('read')
+  expect(storedElsewhere('streakle-test', ['read', 'written'])).toBe(null)
+  store('written')
+  expect(storedElsewhere('streakle-test', ['read', 'written'])).toBe(null)
+})
+
+it('reads a blocked storage as an empty slot', () => {
+  vi.stubGlobal('localStorage', { getItem() { throw new Error('blocked') } })
+  expect(storedCheckpoint('streakle-test')).toBe(null)
+  expect(storedElsewhere('streakle-test', [])).toBe(null)
 })
