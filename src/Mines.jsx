@@ -15,7 +15,7 @@ import { GOLD, CARD, BORDER, INK, MUTED } from './theme'
 import { slotHoldsLaterDay } from './checkpointSlot'
 
 const GREEN = 'var(--success)', RED = 'var(--danger)'
-const DIGIT_COLORS = ['#93C5FD', 'var(--success-text)', 'var(--danger-text)', '#C4B5FD', '#FDBA74', '#5EEAD4', 'var(--ink)', 'var(--gold)']
+const DIGIT_COLORS = ['var(--mines-digit-1)', 'var(--success-text)', 'var(--danger-text)', 'var(--mines-digit-4)', 'var(--mines-digit-5)', 'var(--mines-digit-6)', 'var(--ink)', 'var(--gold)']
 const CHECKPOINT_KEY = 'streakle-mines'
 const BOOM_MS = 1100
 // What a move says waits this long after the focus move that comes with it:
@@ -29,6 +29,7 @@ const css = `
 @keyframes mnPop{0%{transform:scale(0.6)}100%{transform:scale(1)}}
 @keyframes mnConfetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(130px) rotate(720deg);opacity:0}}
 @keyframes mnSlideUp{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes mnToastIn{from{transform:translate(-50%,12px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @keyframes mnFadeIn{from{opacity:0}to{opacity:1}}
 .mn-wrap{width:100%;padding:0 12px;box-sizing:border-box}
 .mn-grid{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
@@ -79,7 +80,7 @@ const css = `
 .mn-pip.on{background:var(--gold)}
 /* It sits over the header's How to play / Archive for 2.2 s, so taps go
    through it; what it says was already announced with the blast. */
-.mn-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:mnSlideUp 0.2s ease;white-space:nowrap;pointer-events:none}
+.mn-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:mnToastIn 0.2s ease;white-space:nowrap;pointer-events:none}
 .mn-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 `
 
@@ -99,7 +100,7 @@ const barCss = `
    <style> only exists while Mines is mounted, so no other page keeps either. */
 @media(max-width:520px){
   html{--mn-bar-h:calc(67px + env(safe-area-inset-bottom));scroll-padding-bottom:calc(var(--mn-bar-h) + 8px)}
-  .mn-bar{position:fixed;bottom:0;left:0;right:0;z-index:50;height:var(--mn-bar-h);margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(15,14,12,0.96);border-top:1px solid var(--border)}
+  .mn-bar{position:fixed;bottom:0;left:0;right:0;z-index:50;height:var(--mn-bar-h);margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(var(--bg-rgb),0.96);border-top:1px solid var(--border)}
   .mn-main{padding-bottom:calc(var(--mn-bar-h) + 24px) !important}
 }
 `

@@ -1,10 +1,10 @@
 // Crisp, custom-drawn award & trophy icons shared by Faceoff, Gridiron, Knockout.
 // Each award maps to a hand-drawn SVG that echoes its real-life trophy.
 
-const G = '#C9A84C'   // base gold
-const L = '#E3C56B'   // light gold highlight
-const D = '#8A6E2E'   // deep gold shadow
-const I = '#1C1A16'   // ink detail
+const G = 'var(--gold)'   // base gold
+const L = 'var(--gold-light)'   // light gold highlight
+const D = 'var(--gold-deep)'   // deep gold shadow
+const I = 'var(--surface)'   // ink detail
 
 const ICONS = {
   // classic two-handled trophy cup — the workhorse for most named trophies

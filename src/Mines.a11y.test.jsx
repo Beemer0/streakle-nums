@@ -97,10 +97,13 @@ const toggle = (name) => [...host.querySelectorAll('[role="group"][aria-label="T
 
 // ── The palette, read from index.css's :root block (WCAG relative luminance) ──
 const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
-const TOKENS = Object.fromEntries(
-  [...source('./index.css').match(/:root\s*\{([\s\S]*?)\n\}/)[1].matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})\b/g)]
+const DECLARED = Object.fromEntries(
+  [...source('./index.css').match(/:root\s*\{([\s\S]*?)\n\}/)[1].matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6}\b|var\(--[\w-]+\))/g)]
     .map(m => [m[1], m[2]]),
 )
+// A token may stand for another one (--mines-digit-1 is --info-text).
+const resolve = (value) => (value?.startsWith('var(') ? resolve(DECLARED[value.slice(6, -1)]) : value)
+const TOKENS = Object.fromEntries(Object.keys(DECLARED).map(name => [name, resolve(DECLARED[name])]))
 // Every colour in a declaration value, in order: a token reference resolves
 // through :root; a hex literal stands for itself (so a regression fails on its ratio).
 const coloursIn = (value) => [...(value ?? '').matchAll(/var\(--([\w-]+)\)|#[0-9a-fA-F]{6}\b/g)]
@@ -295,6 +298,7 @@ describe('Mines undug tiles vs dug cells (F39)', () => {
     await mount()
     const dugFill = colourOf(decl('.mn-number', 'background'))
     const digits = source('./Mines.jsx').match(/const DIGIT_COLORS = \[([^\]]*)\]/)[1]
+    expect(digits).not.toMatch(/#/) // every one a token
     const all = coloursIn(digits)
     expect(all).toHaveLength(8)
     for (const c of all) expect(contrast(c, dugFill), `digit ${c}`).toBeGreaterThanOrEqual(4.5)
@@ -632,6 +636,11 @@ describe('Mines bar and toast once the day is over (F305, F299)', () => {
     // the blast itself was announced, so the toast is only something to see.
     expect(decl('.mn-toast', 'position')).toBe('fixed')
     expect(decl('.mn-toast', 'pointer-events')).toBe('none')
+    // Its transform is what centres it, and a keyframe's transform replaces
+    // that one while the toast slides in: each has to keep the centring.
+    const entrance = decl('.mn-toast', 'animation').split(' ')[0]
+    const [, frames] = pageCss().match(new RegExp(`@keyframes ${entrance}\\{((?:[^{}]*\\{[^}]*\\})*)\\}`))
+    expect(frames.match(/transform:[^;}]*/g)).toEqual(['transform:translate(-50%,12px)', 'transform:translate(-50%,0)'])
   })
 })
 

@@ -209,6 +209,12 @@ describe('Link accessibility', () => {
     const toast = [...host.querySelectorAll('div')].find(d => d.style.position === 'fixed' && d.textContent === 'Not quite! Try again.')
     expect(toast).toBeDefined()
     expect(toast.style.pointerEvents).toBe('none')
+
+    // Its transform is what centres it, and a keyframe's transform replaces
+    // that one while the message slides in: each has to keep the centring.
+    const css = [...host.querySelectorAll('style')].map(s => s.textContent).join('')
+    const [, frames] = css.match(new RegExp(`@keyframes ${toast.style.animation.split(' ')[0]}\\{((?:[^{}]*\\{[^}]*\\})*)\\}`))
+    expect(frames.match(/transform:[^;}]*/g)).toEqual(['transform:translate(-50%,16px)', 'transform:translate(-50%,0)'])
   })
 
   it('reads out a found group and moves focus to the first word left once it lands', async () => {

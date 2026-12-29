@@ -5,6 +5,7 @@
 :root {
   /* Surfaces, darkest to lightest */
   --bg: #0F0E0C;
+  --bg-rgb: 15, 14, 12;
   --surface: #1C1A16;          /* cards, tiles, panels */
   --surface-raised: #211F1A;   /* hovered rows */
   --surface-gold: #2C2418;     /* active / selected cells */
@@ -26,6 +27,8 @@
   --gold-hover: #D4B45A;
   --gold-rgb: 201, 168, 76;
   --gold-dim: #8A7A3A;         /* a runner-up's mark beside a gold one */
+  --gold-light: #E3C56B;       /* AwardIcon's highlights and shadows */
+  --gold-deep: #8A6E2E;
 
   /* Game feedback: the right spot / wrong spot / not-in-it trio the word
      games share. Letters go light on --correct and --absent, dark (--bg) on
