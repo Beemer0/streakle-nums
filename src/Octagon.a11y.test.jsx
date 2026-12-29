@@ -50,7 +50,7 @@ function query(table) {
       ? { data: null, error: writeError }
       : { data: isMember() ? data[table] : [], error: null }),
   }
-  for (const m of ['select', 'order', 'eq', 'single']) chain[m] = () => chain
+  for (const m of ['select', 'order', 'eq', 'range', 'single']) chain[m] = () => chain
   for (const m of ['upsert', 'insert', 'update', 'delete']) chain[m] = () => { write = true; return chain }
   return chain
 }
@@ -253,22 +253,24 @@ describe('Octagon fight cards after the start', () => {
   // The admin enters the winner, the method and the round one at a time, and
   // members poll in between: a bonus layer nothing has decided yet gets no
   // verdict (null) rather than a false "wrong"; a missed winner decides all.
+  // A draw or no contest has no verdict to give at all: nobody scores it.
   const verdict = (li, label) => heard(li).match(new RegExp(`${label}, (correct|wrong)`))?.[1] ?? null
   it.each([
     ['only the winner is in', { method: null, end_round: null }, { Pereira: 'correct', 'KO/TKO': null, 'Round 2': null }],
     ['the method is in but not the round', { method: 'ko', end_round: null }, { Pereira: 'correct', 'KO/TKO': 'correct', 'Round 2': null }],
     ['a round is left over after the method was cleared', { method: null, end_round: 2 }, { Pereira: 'correct', 'KO/TKO': null, 'Round 2': null }],
     ['it went to a decision', { method: 'dec', end_round: null }, { Pereira: 'correct', 'KO/TKO': 'wrong', 'Round 2': 'wrong' }],
-    ['it was a draw', { winner: 'draw', method: null, end_round: null }, { Pereira: 'wrong', 'KO/TKO': 'wrong', 'Round 2': 'wrong' }],
-  ])('says correct or wrong only for decided layers when %s', async (_, result, anaHears) => {
+    ['it was a draw', { winner: 'draw', method: null, end_round: null }, { Pereira: null, 'KO/TKO': null, 'Round 2': null }, null],
+    ['it was a no contest', { winner: 'nc', method: null, end_round: null }, { Pereira: null, 'KO/TKO': null, 'Round 2': null }, null],
+  ])('says correct or wrong only for decided layers when %s', async (_, result, anaHears, boHears = 'wrong') => {
     await render(BO, { ...GRADED_DATA, fights: [{ ...GRADED_FIGHT, ...result }] })
     await click(button(PICKS, card()))
     const [bo, ana] = card().querySelectorAll('[role="region"] li')
 
     for (const [label, said] of Object.entries(anaHears)) expect([label, verdict(ana, label)]).toEqual([label, said])
     // Bo picked the loser, so his method is already a miss.
-    expect(verdict(bo, 'Hill')).toBe('wrong')
-    expect(verdict(bo, 'Decision')).toBe('wrong')
+    expect(verdict(bo, 'Hill')).toBe(boHears)
+    expect(verdict(bo, 'Decision')).toBe(boHears)
   })
 })
 

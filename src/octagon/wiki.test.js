@@ -126,3 +126,47 @@ describe('parsePasted', () => {
     expect(rows[1]).toMatchObject({ decided: false, method: 'draw' })
   })
 })
+
+// Two fighters with one surname: the surname alone can't say who won.
+describe('matchFights with a shared surname', () => {
+  const row = (name1, name2, over) => ({ name1, name2, decided: true, method: 'ko', round: 1, ...over })
+  const winnerOf = (r, fighter_a, fighter_b) => matchFights([r], [{ id: 1, fighter_a, fighter_b }])[0]
+
+  it('goes by the full names, whichever side the winner is on', () => {
+    const r = row('Antonio Silva', 'Thiago Silva')
+    expect(winnerOf(r, 'Antonio Silva', 'Thiago Silva')).toMatchObject({ winner: 'a', fuzzy: false })
+    expect(winnerOf(r, 'Thiago Silva', 'Antonio Silva')).toMatchObject({ winner: 'b', fuzzy: false })
+  })
+
+  it('needs only one of the two names in full', () => {
+    const r = row('Antonio Silva', 'Thiago Silva')
+    expect(winnerOf(r, 'T. Silva', 'Antonio Silva')).toMatchObject({ winner: 'b', fuzzy: true })
+    expect(winnerOf(r, 'Thiago Silva', 'Bigfoot Silva')).toMatchObject({ winner: 'b', fuzzy: true })
+    expect(winnerOf(r, 'Bigfoot Silva', 'Thiago Silva')).toMatchObject({ winner: 'a', fuzzy: true })
+  })
+
+  it('proposes no winner when no full name matches', () => {
+    expect(winnerOf(row('Antonio Silva', 'Thiago Silva'), 'A. Silva', 'T. Silva')).toMatchObject({ winner: null, fuzzy: true })
+    // A draw needs no winning side.
+    const draw = row('Antonio Silva', 'Thiago Silva', { decided: false, method: 'draw' })
+    expect(winnerOf(draw, 'A. Silva', 'T. Silva')).toMatchObject({ winner: 'draw' })
+  })
+})
+
+describe('matchFights with name suffixes', () => {
+  const winnerOf = (name1, name2, fighter_a, fighter_b) =>
+    matchFights([{ name1, name2, decided: true, method: 'dec', round: 3 }], [{ id: 1, fighter_a, fighter_b }])[0]
+
+  it.each(['Jr.', 'Sr.', 'II', 'III', 'IV', 'jr'])('looks past "%s" for the surname', (suffix) => {
+    expect(winnerOf(`Khalil Rountree ${suffix}`, 'Jamahal Hill', 'J. Hill', 'K. Rountree')).toMatchObject({ winner: 'b', fuzzy: true })
+    expect(winnerOf('Khalil Rountree', 'Jamahal Hill', `Rountree ${suffix}`, 'Hill')).toMatchObject({ winner: 'a', fuzzy: true })
+  })
+
+  it('doesn\'t match two different fighters who are both a Jr.', () => {
+    expect(winnerOf('Khalil Rountree Jr.', 'Jamahal Hill', 'Raul Rosas Jr.', 'Jamahal Hill')).toBeUndefined()
+  })
+
+  it('keeps a name that is nothing but a suffix', () => {
+    expect(winnerOf('Jr', 'Hill', 'Jr', 'Hill')).toMatchObject({ winner: 'a', fuzzy: false })
+  })
+})

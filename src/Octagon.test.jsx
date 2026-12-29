@@ -25,7 +25,7 @@ const isMember = () => members.includes(viewer)
 // the table's rows, which RLS leaves empty for non-members.
 function query(table) {
   const chain = { then: (resolve) => resolve({ data: isMember() ? DATA[table] : [], error: null }) }
-  for (const m of ['select', 'order', 'eq']) chain[m] = () => chain
+  for (const m of ['select', 'order', 'eq', 'range']) chain[m] = () => chain
   return chain
 }
 vi.mock('./supabase', () => ({

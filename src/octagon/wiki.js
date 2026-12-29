@@ -45,7 +45,14 @@ export function norm(name) {
     .replace(/\s+/g, ' ')
     .trim()
 }
-const lastName = n => n.split(' ').pop()
+// The surname of a normalized name, without a 'Jr.' or 'III' after it: two
+// fighters who are both a Jr. don't share one.
+const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv'])
+function lastName(name) {
+  const words = name.split(' ')
+  while (words.length > 1 && SUFFIXES.has(words.at(-1))) words.pop()
+  return words.at(-1)
+}
 
 // '(c)' champion markers and '[a]' footnote remnants off a fighter cell.
 function cleanName(s) {
@@ -128,10 +135,22 @@ export function parsePasted(text) {
   return rows
 }
 
+// Which entered fighter (a or b) a matched row's name1 is; all four names
+// normalized. Either name in full settles it. Surnames come second, and can't
+// tell two fighters who share one apart: null.
+function sideOfName1({ name1, name2, a, b }) {
+  if (a === b) return null
+  if (name1 === a || name2 === b) return 'a'
+  if (name1 === b || name2 === a) return 'b'
+  if (lastName(a) === lastName(b)) return null
+  return lastName(name1) === lastName(a) ? 'a' : 'b'
+}
+
 // Match parsed rows against the admin's entered fights. Exact normalized
 // full-name matches win; a both-last-names match is accepted but flagged
 // fuzzy so the UI can highlight it. Fights with no matching row are simply
-// absent from the result.
+// absent from the result, and one whose winner the names can't settle gets
+// no winner: the admin grades it by hand.
 export function matchFights(rows, fights) {
   const proposals = []
   for (const f of fights) {
@@ -150,12 +169,11 @@ export function matchFights(rows, fights) {
     }
     if (!best) continue
     const { row, fuzzy } = best
-    const r1 = norm(row.name1)
-    const name1IsA = r1 === na || lastName(r1) === lastName(na)
+    const winnerSide = sideOfName1({ name1: norm(row.name1), name2: norm(row.name2), a: na, b: nb })
     proposals.push({
       fight_id: f.id,
       winner: row.decided
-        ? (name1IsA ? 'a' : 'b')
+        ? winnerSide
         : (row.method === 'draw' || row.method === 'nc' ? row.method : null),
       method: row.decided && row.method !== 'draw' && row.method !== 'nc'
         ? row.method : null,
