@@ -22,7 +22,7 @@ vi.mock('./supabase', () => {
     if (table === 'game_results') db.reads++
     const answer = () => (db.error ? { data: null, error: db.error } : { data: [...db.results], error: null })
     const q = {
-      select: () => q, eq: () => q,
+      select: () => q, eq: () => q, order: () => q, range: () => q,
       then: (res, rej) => {
         const now = answer()
         const ready = db.held ? new Promise(release => db.held.push(release)) : Promise.resolve()

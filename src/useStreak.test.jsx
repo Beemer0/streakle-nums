@@ -20,6 +20,8 @@ vi.mock('./supabase', () => {
     const q = {
       select: (list) => { columns = list.split(',').map(c => c.trim()); return q },
       eq: (col, value) => { where[col] = value; return q },
+      order: () => q,
+      range: () => q,
       then: (resolve, reject) => {
         db.reads++
         const answer = async () => {

@@ -21,7 +21,7 @@ vi.mock('./useStreak', () => ({ useStreak: () => ({ streak: streakNow.days, load
 // The Archive reads find no history; nobody belongs to a pool.
 vi.mock('./supabase', () => {
   const query = () => {
-    const q = { select: () => q, eq: () => q, then: (res, rej) => Promise.resolve({ data: [], error: null }).then(res, rej) }
+    const q = { select: () => q, eq: () => q, order: () => q, range: () => q, then: (res, rej) => Promise.resolve({ data: [], error: null }).then(res, rej) }
     return q
   }
   return {

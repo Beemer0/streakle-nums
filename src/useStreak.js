@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
+import { fetchAllRows } from './pagedFetch'
 import { useAuth } from './AuthContext'
 import { streakStatus, RESULT_SAVED } from './streak'
 
@@ -11,7 +12,7 @@ async function readStreak(userId, game) {
   const mine = (columns) => supabase.from('game_results').select(columns).eq('user_id', userId).eq('game', game)
   try {
     const [won, todays] = await Promise.all([
-      mine('puzzle_date').eq('completed', true),
+      fetchAllRows(() => mine('puzzle_date').eq('completed', true), ['puzzle_date']),
       mine('puzzle_date, completed').eq('puzzle_date', today),
     ])
     const error = won.error ?? todays.error

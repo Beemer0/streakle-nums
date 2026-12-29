@@ -15,7 +15,7 @@ vi.mock('./supabase', () => {
   const query = () => {
     const q = {
       select: () => q,
-      eq: () => q,
+      eq: () => q, order: () => q, range: () => q,
       then: (resolve, reject) => {
         db.reads++
         const answer = async () => {

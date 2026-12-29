@@ -19,7 +19,7 @@ let results = []
 let isMember = false
 vi.mock('./supabase', () => {
   const query = () => {
-    const q = { select: () => q, eq: () => q, then: (res, rej) => Promise.resolve({ data: results, error: null }).then(res, rej) }
+    const q = { select: () => q, eq: () => q, order: () => q, range: () => q, then: (res, rej) => Promise.resolve({ data: results, error: null }).then(res, rej) }
     return q
   }
   return {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useAuth } from './AuthContext'
 import { supabase } from './supabase'
+import { fetchAllRows } from './pagedFetch'
 import { useDialogFocus } from './useDialogFocus'
 import { streakStatus } from './streak'
 import { GAME_BY_KEY } from './games'
@@ -117,11 +118,11 @@ export default function Archive({ game, onSelectDate, onClose }) {
   useEffect(() => {
     if (!userId) return
     let live = true
-    supabase
+    fetchAllRows(() => supabase
       .from('game_results')
       .select('puzzle_date, completed')
       .eq('user_id', userId)
-      .eq('game', game)
+      .eq('game', game), ['puzzle_date'])
       .then(({ data, error }) => {
         if (error) throw error
         const map = {}

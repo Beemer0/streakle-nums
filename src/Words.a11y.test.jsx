@@ -19,7 +19,7 @@ const history = vi.hoisted(() => ({ user: null, completed: [] }))
 vi.mock('./supabase', () => {
   const query = () => {
     const rows = () => history.completed.map(puzzle_date => ({ puzzle_date }))
-    const q = { select: () => q, eq: () => q, then: (res, rej) => Promise.resolve({ data: rows(), error: null }).then(res, rej) }
+    const q = { select: () => q, eq: () => q, order: () => q, range: () => q, then: (res, rej) => Promise.resolve({ data: rows(), error: null }).then(res, rej) }
     return q
   }
   return {

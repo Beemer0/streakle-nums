@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from './AuthContext'
 import { getSupabase } from './supabaseLoader'
+import { fetchAllRows } from './pagedFetch'
 import UserMenu from './UserMenu'
 import { streakStatus, RESULT_SAVED } from './streak'
 import { useSeo, PAGE_SEO } from './seo'
@@ -44,10 +45,10 @@ export default function Home() {
       const today = new Date().toLocaleDateString('en-CA')
       try {
         const supabase = await getSupabase()
-        const { data, error } = await supabase
+        const { data, error } = await fetchAllRows(() => supabase
           .from('game_results')
           .select('game, puzzle_date, completed')
-          .eq('user_id', userId)
+          .eq('user_id', userId), ['puzzle_date', 'game'])
         if (error) throw error
         if (!live || ticket !== latest) return
         const map = {}
