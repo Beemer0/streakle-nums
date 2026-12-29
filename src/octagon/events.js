@@ -9,6 +9,10 @@ const UNGRADED_MAX_MS = 7 * DAY_MS
 // A graded event stays up this long after its start, so the page doesn't jump
 // to the next card the moment the last fight is graded.
 const GRADED_MAX_MS = DAY_MS
+// A fight counts as graded from its winner alone (a DQ has no method), so the
+// last one's method and round, or a corrected slip, come after that: the event
+// is polled this much longer.
+const GRADED_GRACE_MS = 30 * 60 * 1000
 
 export const startTime = (event) => new Date(event.starts_at).getTime()
 export const byStart = (a, b) => startTime(a) - startTime(b)
@@ -30,8 +34,16 @@ const startedWithin = (event, now, ms) => {
 const isLive = (event, fights, now) =>
   startedWithin(event, now, UNGRADED_MAX_MS) && !isGraded(event, fights)
 
-// The event whose results are still coming in, or null.
-export const liveEvent = (events, fights, now) => latest(events.filter(ev => isLive(ev, fights, now)))
+// When each graded event was first seen graded, by id: `seen` brought up to
+// date with the rows.
+export const noteGraded = (seen, events, fights, now) => Object.fromEntries(
+  events.filter(ev => isGraded(ev, fights)).map(ev => [ev.id, seen[ev.id] ?? now]))
+
+// The event whose results may still change, or null. `gradedAt` is noteGraded's.
+export function polledEvent(events, fights, gradedAt, now) {
+  const isSettling = (ev) => startedWithin(ev, now, UNGRADED_MAX_MS) && now - gradedAt[ev.id] <= GRADED_GRACE_MS
+  return latest(events.filter(ev => isLive(ev, fights, now) || isSettling(ev)))
+}
 
 // The event to show until the player picks one: the current card, else the
 // next one, else the last one there was.

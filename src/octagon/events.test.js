@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { defaultEvent, liveEvent, isGraded, gradedEvents, rankEvent } from './events'
+import { defaultEvent, polledEvent, noteGraded, isGraded, gradedEvents, rankEvent } from './events'
 
 const NOW = new Date('2026-03-10T12:00:00Z').getTime()
 const HOUR = 3600000
@@ -33,14 +33,36 @@ describe('defaultEvent', () => {
   })
 })
 
-describe('liveEvent', () => {
+describe('polledEvent', () => {
+  const MINUTE = 60000
+  const polled = (events, fights, gradedAt = {}) => polledEvent(events, fights, gradedAt, NOW)?.id ?? null
+
   it('is the most recently started card that still has something to grade', () => {
     const events = [ev(1, -2 * DAY), ev(2, -HOUR), ev(3, HOUR)]
-    expect(liveEvent(events, [open(1), open(2)], NOW).id).toBe(2)
-    expect(liveEvent(events, [open(1), graded(2)], NOW).id).toBe(1)
-    expect(liveEvent(events, [graded(1), graded(2)], NOW)).toBeNull()
-    expect(liveEvent([ev(1, -8 * DAY)], [open(1)], NOW)).toBeNull()
-    expect(liveEvent([ev(3, HOUR)], [open(3)], NOW)).toBeNull()
+    expect(polled(events, [open(1), open(2)])).toBe(2)
+    expect(polled(events, [open(1), graded(2)], { 2: NOW - HOUR })).toBe(1)
+    expect(polled(events, [graded(1), graded(2)], { 1: NOW - HOUR, 2: NOW - HOUR })).toBeNull()
+    expect(polled([ev(1, -8 * DAY)], [open(1)])).toBeNull()
+    expect(polled([ev(3, HOUR)], [open(3)])).toBeNull()
+  })
+
+  it('stays on a card for half an hour after it was first seen graded, within a week of its start', () => {
+    const seen = (ago) => ({ 1: NOW - ago })
+    expect(polled([ev(1, -HOUR)], [graded(1)], seen(0))).toBe(1)
+    expect(polled([ev(1, -3 * DAY)], [graded(1)], seen(29 * MINUTE))).toBe(1)
+    expect(polled([ev(1, -3 * DAY)], [graded(1)], seen(31 * MINUTE))).toBeNull()
+    expect(polled([ev(1, -8 * DAY)], [graded(1)], seen(0))).toBeNull()
+  })
+})
+
+describe('noteGraded', () => {
+  it('keeps the first time each card was seen graded, and forgets one that no longer is', () => {
+    const events = [ev(1, -DAY), ev(2, -HOUR)]
+    const first = noteGraded({}, events, [graded(1), open(2)], 100)
+    expect(first).toEqual({ 1: 100 })
+    const second = noteGraded(first, events, [graded(1, { winner: 'b' }), graded(2)], 200)
+    expect(second).toEqual({ 1: 100, 2: 200 })
+    expect(noteGraded(second, events, [open(1), graded(2)], 300)).toEqual({ 2: 200 })
   })
 })
 

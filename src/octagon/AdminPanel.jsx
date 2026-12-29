@@ -77,14 +77,17 @@ function FightBuilder({ event, onAdd, showFlash }) {
 }
 
 // The admin's tab: events, and the shown event's card and grading. `pool` is
-// usePool's.
-export default function AdminPanel({ pool, event, fights, hasStarted, onCreated, showFlash }) {
-  const writes = useAdminWrites({ ...pool, showFlash })
+// usePool's; `onSelect(eventId)` shows an event until another is picked.
+export default function AdminPanel({ pool, event, fights, hasStarted, onSelect, showFlash }) {
+  // A write can change which event is the default (the last grade does), and
+  // the one being worked on must not go from under the admin's finger.
+  const keepShown = () => { if (event) onSelect(event.id) }
+  const writes = useAdminWrites({ ...pool, onWrite: keepShown, showFlash })
   const confirm = useConfirmTap()
 
   return (
     <div style={{ width: '100%' }}>
-      <EventBuilder events={pool.events} writes={writes} onCreated={onCreated} showFlash={showFlash} {...confirm} />
+      <EventBuilder events={pool.events} writes={writes} onCreated={created => onSelect(created.id)} showFlash={showFlash} {...confirm} />
       {event && (
         <>
           <FightBuilder event={event} onAdd={writes.addFight} showFlash={showFlash} />

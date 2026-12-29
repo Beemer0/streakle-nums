@@ -4,10 +4,12 @@ import { byStart } from './events'
 
 /**
  * The admin's writes to events and fights. Each resolves to what it saved
- * (true, or the new row), or to false after a flash saying why not.
+ * (true, or the new row), or to false after a flash saying why not. `onWrite`
+ * is called as each one is sent.
  */
-export function useAdminWrites({ getPool, changeRows, trackWrite, showFlash }) {
+export function useAdminWrites({ getPool, changeRows, trackWrite, onWrite, showFlash }) {
   const write = async (what, send) => {
+    onWrite()
     const { data, error } = await trackWrite(attempt(send))
     if (error) { showFlash(`${what} failed: ${error.message}`); return false }
     return data ?? true

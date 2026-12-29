@@ -158,6 +158,37 @@ describe('fights', () => {
   })
 })
 
+describe('the event being worked on', () => {
+  const HOUR = 3600000
+  const inHours = (h) => new Date(Date.now() + h * HOUR).toISOString()
+  const tables = () => ({
+    events: [event({ starts_at: inHours(-30) }), event({ id: 2, name: 'UFC 1000', starts_at: inHours(300) })],
+    fights: [fight(), fight({ id: 20, event_id: 2, fighter_a: 'Jones', fighter_b: 'Aspinall' })],
+  })
+
+  it('stays up when its last fight is graded late, until the admin picks another', async () => {
+    await openAdmin(tables())
+    expect(text()).toContain('Add fight · UFC 999')
+    await click(button('Winner: Topuria'))
+    expect(text()).toContain('Add fight · UFC 999')
+    await click(button('Method: KO/TKO'))
+    await click(button('Ended in round 2'))
+    expect(storedFight()).toMatchObject({ winner: 'a', method: 'ko', end_round: 2 })
+    expect(storedFight(20).winner).toBeNull()
+
+    await click([...group('Events').querySelectorAll('button')][1])
+    expect(text()).toContain('Add fight · UFC 1000')
+  })
+
+  it('stays up when its own start is moved past another event\'s', async () => {
+    await openAdmin({ ...tables(), events: [event({ starts_at: inHours(200) }), event({ id: 2, name: 'UFC 1000', starts_at: inHours(300) })] })
+    await click(button('Edit UFC 999'))
+    await type(field('Event start time'), '2099-06-01T22:00')
+    await click(button('Save changes'))
+    expect(text()).toContain('Add fight · UFC 999')
+  })
+})
+
 describe('editing a fight', () => {
   const form = () => group(EDIT)
 

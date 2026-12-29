@@ -47,8 +47,13 @@ describe('a pool that can\'t be read', () => {
     const retry = button('Try again')
     retry.focus()
 
-    // Still down: the same button, focus on it.
+    // Still down: the same button, focus on it, and a new alert, so that
+    // screen readers say it again.
+    const alert = () => [...page().querySelectorAll('[role="alert"]')].find(a => a.textContent.startsWith('Couldn\'t load the pool'))
+    const first = alert()
     await click(retry)
+    expect(alert()).toBeTruthy()
+    expect(alert()).not.toBe(first)
     expect(button('Try again')).toBe(retry)
     expect(document.activeElement).toBe(retry)
 
@@ -89,15 +94,15 @@ describe('reading the picks', () => {
     resetPool({
       viewer: 'u-bo',
       events: [event({ id: 2, name: 'UFC 1', starts_at: '2020-01-01T00:00:00Z' }), event()],
-      fights: [fight()],
-      picks: [...rows, pick({ winner: 'b' })],
+      fights: [fight({ id: 5000 })],
+      picks: [pick({ fight_id: 5000, winner: 'b' }), ...rows],
     })
     await renderPage(Octagon)
     expect(sent('fight_picks').map(r => [r.order, r.range])).toEqual([
-      [['user_id', 'fight_id'], [0, 999]],
-      [['user_id', 'fight_id'], [1000, 1999]],
+      [['fight_id', 'user_id'], [0, 999]],
+      [['fight_id', 'user_id'], [1000, 1999]],
     ])
-    // Bo's own pick sorts last, on the second page.
+    // Bo's own pick is on the newest fight: it sorts last, on the second page.
     expect(text()).toContain('You\'ve picked 1 of 1 fights')
   })
 })

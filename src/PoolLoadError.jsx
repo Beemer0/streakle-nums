@@ -2,10 +2,12 @@ import { GOLD, CARD, BORDER, MUTED } from './theme'
 
 // What a private pool shows when its data can't be read. A failed request must
 // never pass for "you're not a member": that showed members the join form.
-export default function PoolLoadError({ onRetry, isRetrying }) {
+// `failures` counts the reads that failed: each one gets a fresh alert, so a
+// retry that fails is announced too.
+export default function PoolLoadError({ failures, onRetry, isRetrying }) {
   return (
     <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: '36px 32px', maxWidth: 340, width: '90%', textAlign: 'center', marginTop: 48 }}>
-      <div role="alert">
+      <div key={failures} role="alert">
         <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>Couldn't load the pool</div>
         <div style={{ fontSize: 13, color: MUTED, marginBottom: 20, lineHeight: 1.6 }}>Check your connection, then try again.</div>
       </div>

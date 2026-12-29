@@ -139,10 +139,14 @@ describe('archived World Cup pool', () => {
     expect(buttons()).not.toContain('Standings')
     expect(log).toHaveBeenCalledWith('Error loading the pool:', expect.any(Error))
 
-    // Still down: the button (and focus) stays put.
+    // Still down: the button (and focus) stays put, and a new alert says so
+    // again to screen readers.
     const retry = [...host.querySelectorAll('button')].find(b => b.textContent === 'Try again')
+    const firstAlert = host.querySelector('[role="alert"]')
     retry.focus()
     await click('Try again')
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Couldn't load the pool")
+    expect(host.querySelector('[role="alert"]')).not.toBe(firstAlert)
     expect(document.activeElement).toBe(retry)
     expect(retry.textContent).toBe('Try again')
 

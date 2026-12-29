@@ -34,7 +34,7 @@ function Pool({ userId }) {
   return (
     <PoolFrame flash={flash} contentRef={contentRef}>
       {screen === 'loading' && <div style={{ marginTop: 64, fontSize: 14, color: MUTED }}>Loading the pool…</div>}
-      {screen === 'failed' && <PoolLoadError onRetry={pool.retry} isRetrying={pool.isRetrying} />}
+      {screen === 'failed' && <PoolLoadError failures={pool.failures} onRetry={pool.retry} isRetrying={pool.isRetrying} />}
       {screen === 'join' && <JoinForm onJoin={pool.join} />}
       {screen === 'member' && <MemberView pool={pool} userId={userId} now={now} showFlash={showFlash} />}
     </PoolFrame>
@@ -57,7 +57,7 @@ function useFocusHandoff(screen, contentRef) {
 function MemberView({ pool, userId, now, showFlash }) {
   const { roster, events, fights, picks } = pool
   const [view, setView] = useState('event')
-  const [chosenId, setChosenId] = useState(null) // the event the player picked, if any
+  const [chosenId, setChosenId] = useState(null) // the event the player picked or the admin changed, if any
   const [openFight, setOpenFight] = useState(null)
   const actions = usePickWrites({ ...pool, userId, showFlash })
   const isAdmin = !!roster.find(r => r.user_id === userId)?.is_admin
@@ -120,7 +120,7 @@ function MemberView({ pool, userId, now, showFlash }) {
       {view === 'admin' && isAdmin && (
         <AdminPanel
           pool={pool} event={event} fights={evFights} hasStarted={hasStarted}
-          onCreated={created => setChosenId(created.id)} showFlash={showFlash}
+          onSelect={setChosenId} showFlash={showFlash}
         />
       )}
     </>

@@ -3,14 +3,16 @@ import { supabase } from '../supabase'
 import { fetchAllRows } from '../pagedFetch'
 import { refreshPoolMemberships } from '../usePoolMemberships'
 import { attempt } from './request'
-import { liveEvent, startTime } from './events'
+import { noteGraded, polledEvent, startTime } from './events'
 import { useShownSince } from './useClock'
 
 const POOL_ID = 'octagon'
 const POLL_MS = 60000
-const NOT_LOADED = { status: 'loading', roster: [], events: [], fights: [], picks: [] }
+// `failures` counts the loads that left nothing to show; `gradedAt` is when
+// each graded event was first seen graded.
+const NOT_LOADED = { status: 'loading', failures: 0, roster: [], events: [], fights: [], picks: [], gradedAt: {} }
 
-const readPicks = (makeQuery) => fetchAllRows(makeQuery, ['user_id', 'fight_id'])
+const readPicks = (makeQuery) => fetchAllRows(makeQuery, ['fight_id', 'user_id'])
 
 // Every read's rows, or a throw if any of them failed.
 async function rowsOf(reads) {
@@ -54,38 +56,46 @@ export function usePool(userId, now) {
   const [pool, setPool] = useState(NOT_LOADED)
   const [isRetrying, setIsRetrying] = useState(false)
   const newest = useRef(pool)
-  const writes = useRef({ open: 0, begun: 0 })
+  const openWrites = useRef(new Set())
+  const writesBegun = useRef(0)
   const readAt = useRef(0) // when the last read that landed was sent
   const shownSince = useShownSince()
 
   const isMember = pool.roster.some(r => r.user_id === userId)
 
   const update = useCallback((change) => {
-    newest.current = { ...newest.current, ...change(newest.current) }
+    const next = { ...newest.current, ...change(newest.current) }
+    newest.current = { ...next, gradedAt: noteGraded(next.gradedAt, next.events, next.fights, Date.now()) }
     setPool(newest.current)
   }, [])
   const getPool = useCallback(() => newest.current, [])
   const changeRows = useCallback((table, change) => update(p => ({ [table]: change(p[table]) })), [update])
 
   const trackWrite = useCallback(async (write) => {
-    writes.current = { open: writes.current.open + 1, begun: writes.current.begun + 1 }
+    openWrites.current.add(write)
+    writesBegun.current += 1
     try {
       return await write
     } finally {
-      writes.current = { ...writes.current, open: writes.current.open - 1 }
+      openWrites.current.delete(write)
     }
   }, [])
 
   // Lands what `read` brings. A read that overlapped a write may hold rows
-  // from before it, and would undo it on screen: it is dropped, and the next
-  // refresh catches up. (Nothing can be written before the first read lands.)
+  // from before it, and would undo it on screen: so it waits for the open
+  // writes, and is made again if another began meanwhile (only then, so it
+  // ends when the taps do).
   const land = useCallback(async (read, change) => {
-    const sentAt = Date.now()
-    const { open, begun } = writes.current
-    const rows = await read()
-    if (open > 0 || writes.current.begun !== begun) return
-    readAt.current = sentAt
-    update(p => change(p, rows))
+    for (;;) {
+      while (openWrites.current.size > 0) await Promise.allSettled(openWrites.current)
+      const sentAt = Date.now()
+      const begun = writesBegun.current
+      const rows = await read()
+      if (writesBegun.current !== begun) continue
+      readAt.current = sentAt
+      update(p => change(p, rows))
+      return
+    }
   }, [update])
 
   // Resolves to whether the pool could be read.
@@ -96,7 +106,7 @@ export function usePool(userId, now) {
     } catch (error) {
       // Not the same as "not a member": the page offers a retry instead.
       console.error('Error loading the pool:', error)
-      update(p => ({ status: p.status === 'ready' ? 'ready' : 'failed' }))
+      update(p => (p.status === 'ready' ? p : { status: 'failed', failures: p.failures + 1 }))
       return false
     }
   }, [land, update])
@@ -121,21 +131,25 @@ export function usePool(userId, now) {
     setIsRetrying(false)
   }
 
+  // Coming back to the tab re-reads everything: events, fights and members may
+  // all have changed meanwhile.
+  useEffect(() => {
+    if (isMember && shownSince !== null && readAt.current < shownSince) load()
+  }, [isMember, shownSince, load])
+
   // Results land mid-event as the admin grades, and others' picks appear once
-  // RLS opens them at the start, so a live event is re-read every minute. The
-  // rest of the time the pool is only re-read when the player comes back to
-  // the tab.
-  const live = isMember ? liveEvent(pool.events, pool.fights, now) : null
+  // RLS opens them at the start, so a live event's rows are re-read at its
+  // start and every minute.
+  const live = isMember ? polledEvent(pool.events, pool.fights, pool.gradedAt, now) : null
   const liveId = live?.id ?? null
   const liveSince = live ? startTime(live) : 0
   useEffect(() => {
-    if (!isMember || shownSince === null) return
-    const refresh = () => (liveId === null ? load() : refreshEvent(liveId))
-    if (readAt.current < Math.max(liveSince, shownSince)) refresh()
-    if (liveId === null) return
-    const t = setInterval(refresh, POLL_MS)
+    if (liveId === null || shownSince === null) return
+    // (One that started before the tab came back is in the read above.)
+    if (liveSince > shownSince && readAt.current < liveSince) refreshEvent(liveId)
+    const t = setInterval(() => refreshEvent(liveId), POLL_MS)
     return () => clearInterval(t)
-  }, [isMember, liveId, liveSince, shownSince, load, refreshEvent])
+  }, [liveId, liveSince, shownSince, refreshEvent])
 
   // Resolves to 'joined', 'wrong' (the server refused the code) or 'failed'
   // (nobody checked it).
@@ -144,7 +158,7 @@ export function usePool(userId, now) {
     if (error) return 'failed'
     if (data !== true) return 'wrong'
     refreshPoolMemberships() // the account menu's Pool History item
-    if (!(await load())) update(() => ({ status: 'failed' }))
+    if (!(await load())) update(p => ({ status: 'failed', failures: p.failures + 1 }))
     return 'joined'
   }
 

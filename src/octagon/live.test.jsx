@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
-import { db, resetPool, event, fight, pick } from './fixtures/fakePool'
-import { renderPage, closePage, text, button, click, deferred } from './fixtures/page'
+import { db, resetPool, sent, storedPick, event, fight, pick } from './fixtures/fakePool'
+import { renderPage, closePage, text, button, group, click, deferred } from './fixtures/page'
 
 vi.mock('../supabase', async () => ({ supabase: (await import('./fixtures/fakePool')).supabase }))
 vi.mock('../usePoolMemberships', () => ({ refreshPoolMemberships: () => {}, usePoolMemberships: () => ({ poolIds: [], error: null }) }))
@@ -66,15 +66,31 @@ describe('refreshing during an event', () => {
     expect(text()).not.toContain('Changed')
   })
 
-  it('stops once the last fight is graded', async () => {
+  it.each([
+    ['during the night', 10 * MINUTE],
+    ['days later', 30 * 60 * MINUTE],
+  ])('goes on for a while after the last fight is graded %s, then stops', async (_, sinceStart) => {
+    vi.setSystemTime(START + sinceStart)
     pool()
     await open()
-    db.tables.fights = [OLD_FIGHT, fight({ winner: 'a', method: 'dec' })]
+    // The admin taps the winner, then the method and round, then sees a slip.
+    db.tables.fights = [OLD_FIGHT, fight({ winner: 'a' })]
     await pass(MINUTE)
+    expect(text()).toContain('✓ Topuria')
+    expect(text()).not.toContain('KO/TKO')
+    db.tables.fights = [OLD_FIGHT, fight({ winner: 'a', method: 'ko', end_round: 2 })]
+    await pass(MINUTE)
+    expect(text()).toContain('✓ Topuria · KO/TKO · R2')
+    await pass(15 * MINUTE)
+    db.tables.fights = [OLD_FIGHT, fight({ winner: 'b', method: 'ko', end_round: 2 })]
+    await pass(MINUTE)
+    expect(text()).toContain('✓ Pimblett · KO/TKO · R2')
+
+    await pass(20 * MINUTE)
     reads()
-    await pass(5 * MINUTE)
+    await pass(60 * MINUTE)
     expect(reads()).toEqual([])
-    expect(text()).toContain('✓ Topuria') // and the page stays on the event
+    expect(text()).toContain('✓ Pimblett') // and the page stays on the event
   })
 
   it('refreshes at once when the event starts with the page open', async () => {
@@ -90,17 +106,37 @@ describe('refreshing during an event', () => {
     expect(text()).toMatch(/Ana.*Pimblett/)
   })
 
-  it('is silent while the tab is hidden and refreshes as soon as it is back', async () => {
+  it('is silent while the tab is hidden, and re-reads the whole pool as soon as it is back', async () => {
     pool()
     await open()
     reads()
     await setHidden(true)
     await pass(10 * MINUTE)
     expect(reads()).toEqual([])
+
+    // Meanwhile: the next event, and a new member.
+    db.tables.ufc_events = [OLD, LIVE, event({ id: 3, name: 'UFC 327', starts_at: '2026-04-11T03:00:00Z' })]
+    db.members = [...db.members, 'u-new']
     await setHidden(false)
-    expect(reads()).toEqual(LIVE_EVENT)
+    expect(reads()).toEqual(EVERYTHING)
+    expect(text()).toContain('UFC 327')
+    await click(button('Everyone\'s picks: Topuria vs Pimblett'), tick)
+    expect(text()).toContain('Neo')
     await pass(MINUTE)
     expect(reads()).toEqual(LIVE_EVENT)
+  })
+
+  it('hears on the way back that the start was moved', async () => {
+    vi.setSystemTime(START - 5 * MINUTE)
+    pool()
+    await open()
+    reads()
+    await setHidden(true)
+    await pass(10 * MINUTE)
+    db.tables.ufc_events = [OLD, { ...LIVE, starts_at: '2026-03-08T04:00:00Z' }]
+    await setHidden(false)
+    expect(reads()).toEqual(EVERYTHING) // once, though the event also seemed to have started
+    expect(text()).toContain('Picks lock at the event start')
   })
 
   it('never polls for guests or non-members', async () => {
@@ -177,5 +213,50 @@ describe('coming back to the tab with no event on', () => {
     await setHidden(false)
     expect(text()).toContain('Topuria')
     expect(text()).not.toContain('Couldn\'t load')
+  })
+})
+
+// Before the event nothing is polled, so a read thrown away because a pick was
+// being saved has to be made again.
+describe('a re-read that a save overlaps', () => {
+  const later = (ms) => new Promise(resolve => setTimeout(resolve, ms, undefined))
+  const fighter = (label, name) => [...group(label).querySelectorAll('.oc-fbtn')].find(b => b.textContent.startsWith(name))
+  const MAIN = 'Main event: Topuria vs Pimblett'
+  const SECOND = 'Co-main event: Jones vs Aspinall'
+  const CARD = [fight(), fight({ id: 11, bout_order: 2, fighter_a: 'Jones', fighter_b: 'Aspinall' })]
+  const pickReads = () => sent('fight_picks', 'select').length
+
+  beforeEach(async () => {
+    vi.setSystemTime(START - 24 * 60 * MINUTE)
+    pool({ fights: [OLD_FIGHT, ...CARD], picks: [] })
+    await open()
+    db.intercept = (r) => later(r.op === 'upsert' ? 300 : 50)
+    db.requests = []
+  })
+
+  it('is made again after a refused pick, once the last save is done', async () => {
+    db.tables.fights = [OLD_FIGHT, { ...CARD[0], scratched: true }, CARD[1]]
+    await click(fighter(MAIN, 'Topuria'), { waitFor: () => pass(100) })
+    await click(fighter(SECOND, 'Jones'), { waitFor: () => pass(1000) })
+    expect(storedPick(10)).toBeUndefined()
+    expect(storedPick(11)).toMatchObject({ winner: 'a' })
+    expect(text()).toContain('SCRATCHED')
+    expect(fighter(SECOND, 'Jones').getAttribute('aria-pressed')).toBe('true')
+
+    // And that is the end of it.
+    expect(pickReads()).toBeLessThanOrEqual(2)
+    db.requests = []
+    await pass(60 * MINUTE)
+    expect(reads()).toEqual([])
+  })
+
+  it('is made again when a pick was tapped while the tab was catching up', async () => {
+    db.tables.fights = [OLD_FIGHT, ...CARD, fight({ id: 12, bout_order: 3, fighter_a: 'Late', fighter_b: 'Addition' })]
+    await setHidden(true)
+    await setHidden(false)
+    await click(fighter(MAIN, 'Topuria'), { waitFor: () => pass(1000) })
+    expect(text()).toContain('Late')
+    expect(fighter(MAIN, 'Topuria').getAttribute('aria-pressed')).toBe('true')
+    expect(pickReads()).toBe(2)
   })
 })

@@ -92,6 +92,7 @@ export default function Bracket() {
   const { user } = useAuth()
   const [roster, setRoster] = useState([]) // [] = not a member, once loaded
   const [load, setLoad] = useState('loading') // loading | ready | failed | retrying
+  const [failures, setFailures] = useState(0) // reads that failed
   const [matches, setMatches] = useState([])
   const [preds, setPreds] = useState([])
   const [archive, setArchive] = useState(null) // the frozen pool_archive row (members only)
@@ -131,6 +132,7 @@ export default function Bracket() {
       // Not the same as "not a member": the page offers a retry instead.
       console.error('Error loading the pool:', error)
       setLoad(l => (l === 'ready' ? l : 'failed')) // a failed re-read keeps what's shown
+      setFailures(n => n + 1)
     })
   }, [])
 
@@ -330,7 +332,7 @@ export default function Bracket() {
     return page(<div style={{ marginTop: 64, fontSize: 14, color: MUTED }}>Loading the pool…</div>)
   }
   if (load !== 'ready') {
-    return page(<PoolLoadError onRetry={retry} isRetrying={load === 'retrying'} />)
+    return page(<PoolLoadError failures={failures} onRetry={retry} isRetrying={load === 'retrying'} />)
   }
 
   // ── Signed in, not a member: registration is closed ──
