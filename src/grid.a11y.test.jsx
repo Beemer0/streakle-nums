@@ -796,9 +796,17 @@ for (const g of GAMES) {
       expect(button(g.submit).disabled).toBe(false)
       expect([input().value, input().getAttribute('aria-label')]).toEqual([picked, asks])
       expect(followed).not.toHaveBeenCalled()
+      // Nor does its press take focus off Submit, where Enter is next pressed.
+      const pressOn = (el) => {
+        const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 })
+        el.dispatchEvent(e)
+        return e.defaultPrevented
+      }
+      expect([button('Cancel'), link].map(pressOn)).toEqual([true, true])
 
       // A tap that is one of its own counts.
       await tick(300)
+      expect(pressOn(button(g.submit))).toBe(false)
       await tap(button(g.submit))
       expect(spoken()).toContain('8 guesses remaining')
       await tap(button('Cancel'))

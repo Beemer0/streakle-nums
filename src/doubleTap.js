@@ -7,7 +7,7 @@ const DOUBLE_TAP_MS = 500
  * under the finger, where the second is no press of that. A key's click has
  * no click count (`detail` is 0), so the keyboard is never held back.
  *
- * @param {MouseEvent | import('react').MouseEvent} e - the click
+ * @param {MouseEvent | import('react').MouseEvent} e - the click, or its mousedown
  * @param {number} firstTapAt - the first tap's own `timeStamp`: when it was
  *   made, however late a busy page got round to it
  */

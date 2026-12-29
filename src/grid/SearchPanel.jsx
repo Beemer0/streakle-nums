@@ -31,7 +31,8 @@ function useRevealList(panelRef, listRef, shownCount) {
 /**
  * A pick closes the list and shortens the page, so anything can come up under
  * the finger: Submit, Cancel, another cell, the footer's link. The second tap
- * of a double tap on a match is stopped before any of them hears it.
+ * of a double tap on a match is stopped before any of them hears it, press and
+ * all: a mouse's would take focus off Submit, and Enter with it.
  *
  * @returns {(e: import('react').MouseEvent) => void} marks the tap that picked
  */
@@ -43,8 +44,12 @@ function useSecondTapGuard() {
       e.preventDefault()
       e.stopPropagation()
     }
+    window.addEventListener('mousedown', swallow, true)
     window.addEventListener('click', swallow, true)
-    return () => window.removeEventListener('click', swallow, true)
+    return () => {
+      window.removeEventListener('mousedown', swallow, true)
+      window.removeEventListener('click', swallow, true)
+    }
   }, [])
   return (e) => { if (e.detail > 0) tappedAt.current = e.timeStamp }
 }
