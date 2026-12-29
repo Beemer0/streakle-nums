@@ -15,9 +15,13 @@ const { default: AppRoutes } = await import('./App.jsx')
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const ROUTE_PATHS = [...read('./App.jsx').matchAll(/<Route path="([^"]+)"/g)].map(m => m[1])
-const REWRITES = JSON.parse(read('../vercel.json')).rewrites
+const { rewrites: REWRITES, headers: HEADERS } = JSON.parse(read('../vercel.json'))
 // Vercel's sources here are plain regex groups ("/(a|b)"), anchored like Vercel does.
 const rewritten = (path) => REWRITES.some(r => new RegExp(`^${r.source}$`).test(path))
+// The headers Vercel adds to a path: every matching rule's, a later one winning.
+const headersOf = (path) => Object.fromEntries(HEADERS
+  .filter(h => new RegExp(`^${h.source}$`).test(path))
+  .flatMap(h => h.headers.map(({ key, value }) => [key, value])))
 const prerendered = new Set(PRERENDERED.map(key => PAGE_SEO[key].path))
 
 describe('what Vercel serves', () => {
@@ -42,6 +46,38 @@ describe('what Vercel serves', () => {
     expect(PRERENDERED.every(key => PAGE_SEO[key]?.path)).toBe(true)
     expect(PAGE_SEO.notFound.path).toBeUndefined()
     expect(PAGE_SEO.notFound.noindex).toBe(true)
+  })
+})
+
+describe('the headers Vercel sends', () => {
+  // The rewrite serves the private pools Home's HTML, canonical link and all;
+  // only the header says noindex to a crawler that never runs the page.
+  it('keeps every private page out of search engines, and no public one', () => {
+    const privatePaths = ROUTE_PATHS.filter(p => p !== '*' && !prerendered.has(p))
+    expect(privatePaths.sort()).toEqual(['/bracket', '/octagon', '/pools'])
+    for (const path of privatePaths) {
+      for (const url of [path, `${path}/`, `${path}/x`]) {
+        expect(headersOf(url)['X-Robots-Tag'], url).toBe('noindex, nofollow')
+      }
+    }
+    for (const path of [...prerendered, '/pools-guide', '/words/bracket']) {
+      expect(headersOf(path)['X-Robots-Tag'], path).toBeUndefined()
+    }
+  })
+
+  it('reports, without blocking, anything loaded from outside the hosts the site uses', () => {
+    const headers = headersOf('/words')
+    expect(headers['Content-Security-Policy']).toBeUndefined()
+    const csp = Object.fromEntries(headers['Content-Security-Policy-Report-Only'].split('; ')
+      .map(d => d.split(' ')).map(([name, ...sources]) => [name, sources]))
+    expect(csp['default-src']).toEqual(["'self'"])
+    expect(csp['script-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.googlesyndication.com']))
+    // Nothing that would let any script run.
+    expect(csp['script-src']).not.toEqual(expect.arrayContaining([expect.stringMatching(/^('unsafe-.*|\*|https?:|data:)$/)]))
+    expect(csp['img-src']).toEqual(expect.arrayContaining(
+      ['https://a.espncdn.com', 'https://flagcdn.com', 'https://*.googleusercontent.com']))
+    expect(csp['connect-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.supabase.co', 'https://en.wikipedia.org']))
+    expect(csp['object-src']).toEqual(["'none'"])
   })
 })
 

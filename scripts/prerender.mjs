@@ -33,7 +33,8 @@ function replace(html, pattern, replacement, label) {
   if (!pattern.test(html)) {
     throw new Error(`[prerender] ${label}: pattern not found in dist/index.html`)
   }
-  return html.replace(pattern, replacement)
+  // A function, so a "$" in the text is never read as a replacement pattern.
+  return html.replace(pattern, () => replacement)
 }
 
 function renderPage(template, seo) {

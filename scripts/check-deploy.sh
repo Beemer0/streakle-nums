@@ -31,6 +31,13 @@ for p in /pools /pools/ /bracket /bracket/ /octagon /octagon/; do
   if [ "$code" = 200 ] && grep -q '<div id="root">' "$TMP"; then say "ok $p $code"; else bad "$p $code"; fi
 done
 
+# Private pages carry a noindex header (their HTML is Home's); Home doesn't.
+for p in /pools /bracket/ /octagon; do
+  robots=$(curl -s -o /dev/null -D - "$SITE$p" | tr -d '\r' | grep -i '^x-robots-tag:')
+  case "$robots" in *noindex*) say "ok $p $robots";; *) bad "$p has no noindex header";; esac
+done
+if curl -s -o /dev/null -D - "$SITE/" | grep -qi '^x-robots-tag:.*noindex'; then bad "/ is noindex"; else say "ok / is indexable"; fi
+
 # /index.html redirects to /.
 loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$SITE/index.html")
 case "$loc" in 30[18]*"$SITE/") say "ok /index.html -> $loc";; *) bad "/index.html redirect $loc";; esac
