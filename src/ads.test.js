@@ -127,6 +127,8 @@ describe('ads stay off the private pages', () => {
   it('waits for the next page when sign-in has just come back with its code', () => {
     expect(visit('/?code=abc-123')).toBe(0)
     expect(visit('/?error=access_denied&error_description=no')).toBe(0)
+    // A link from the Supabase dashboard brings the session itself back.
+    expect(visit('/#access_token=a.b.c&refresh_token=r1')).toBe(0)
   })
 
   it('goes by the address once the page has loaded, not when it starts', () => {

@@ -61,7 +61,7 @@ function English() {
       </Section>
 
       <Section title="5. Google ads">
-        <p>If you allow ads, Google AdSense and its partners use cookies and similar tools, and receive your IP address and the pages you visit here, to choose, limit and measure ads. They may use your earlier visits to this and other sites to personalize them. Read <Out href="https://policies.google.com/technologies/partner-sites">how Google uses this information</Out>, or turn off personalized ads in <Out href="https://adssettings.google.com">Google's Ads Settings</Out> and at <Out href="https://www.aboutads.info">aboutads.info</Out>.</p>
+        <p>If you allow ads, Google AdSense and its partners use cookies and similar tools, and receive your IP address and the pages you visit here, to choose, limit and measure ads. They may use your earlier visits to this and other sites to personalize them. Read <Out href="https://policies.google.com/technologies/partner-sites">how Google uses this information</Out>, or turn off personalized ads in <Out href="https://adssettings.google.com">Google's Ads Settings</Out> and at <Out href="https://www.aboutads.info">aboutads.info</Out>. We don't load ads on the sign-in page or in the pools.</p>
       </Section>
 
       <Section title="6. Who else receives it">
@@ -131,7 +131,7 @@ function French() {
       </Section>
 
       <Section title="5. Annonces Google">
-        <p>Si vous acceptez les annonces, Google AdSense et ses partenaires utilisent des témoins et des outils semblables, et reçoivent votre adresse IP et les pages que vous visitez ici, pour choisir, limiter et mesurer les annonces. Ils peuvent se servir de vos visites antérieures sur ce site et sur d'autres pour les personnaliser. Voyez <Out href="https://policies.google.com/technologies/partner-sites?hl=fr">comment Google utilise ces renseignements</Out>, ou désactivez les annonces personnalisées dans les <Out href="https://adssettings.google.com">paramètres des annonces Google</Out> et sur <Out href="https://www.aboutads.info">aboutads.info</Out>.</p>
+        <p>Si vous acceptez les annonces, Google AdSense et ses partenaires utilisent des témoins et des outils semblables, et reçoivent votre adresse IP et les pages que vous visitez ici, pour choisir, limiter et mesurer les annonces. Ils peuvent se servir de vos visites antérieures sur ce site et sur d'autres pour les personnaliser. Voyez <Out href="https://policies.google.com/technologies/partner-sites?hl=fr">comment Google utilise ces renseignements</Out>, ou désactivez les annonces personnalisées dans les <Out href="https://adssettings.google.com">paramètres des annonces Google</Out> et sur <Out href="https://www.aboutads.info">aboutads.info</Out>. Nous ne chargeons aucune annonce sur la page de connexion ni dans les groupes de pronostics.</p>
       </Section>
 
       <Section title="6. Qui d'autre les reçoit">
@@ -176,7 +176,7 @@ export default function Privacy() {
   useSeo(PAGE_SEO.privacy)
   // The page has its own ad switch (AdSetting), so the footer doesn't ask too.
   return (
-    <PageShell title="PRIVACY POLICY" date="Last updated December 28, 2026 · Mise à jour le 28 décembre 2026" width={680} showAdAsk={false}>
+    <PageShell title="PRIVACY POLICY" date="Last updated December 29, 2026 · Mise à jour le 29 décembre 2026" width={680} showAdAsk={false}>
       <div style={{ color: 'var(--text-2)', lineHeight: 1.8, fontSize: 14, marginTop: 20 }}>
         <p style={{ marginBottom: 24 }}><a href="#francais" lang="fr" style={linkStyle}>Lire en français</a></p>
         <English />

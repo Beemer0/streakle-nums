@@ -2,8 +2,14 @@
 // callback's query params so nothing from sign-in ever reaches the beacon.
 const AUTH_PARAMS = ['code', 'error', 'error_code', 'error_description']
 
-/** @param {URL} url */
-export const hasAuthParams = (url) => AUTH_PARAMS.some(p => url.searchParams.has(p))
+/**
+ * Whether an address still holds what sign-in came back with: its query
+ * params, or a session itself (a link sent from the Supabase dashboard).
+ *
+ * @param {URL} url
+ */
+export const hasAuthParams = (url) =>
+  AUTH_PARAMS.some(p => url.searchParams.has(p)) || url.hash.includes('access_token=')
 
 export function scrubUrl(url) {
   const u = new URL(url)

@@ -44,6 +44,11 @@ describe('the privacy policy', () => {
     }
   })
 
+  it('says ads stay off the sign-in page and the pools, as ads.js keeps them', () => {
+    expect(english().textContent).toContain("We don't load ads on the sign-in page or in the pools.")
+    expect(french().textContent).toContain('Nous ne chargeons aucune annonce sur la page de connexion ni dans les groupes de pronostics.')
+  })
+
   it("gives the person in charge's title and contact, as Quebec's Law 25 asks", () => {
     expect(english().textContent).toContain('is the Owner of Streakle: lucaboemio@gmail.com')
     expect(french().textContent).toContain('est le propriétaire de Streakle : lucaboemio@gmail.com')
