@@ -56,6 +56,28 @@ describe('the ad question', () => {
     expect(document.activeElement).toBe(host.querySelector('footer'))
   })
 
+  it('is not answered by the second tap of a double tap that began in the game', async () => {
+    // Picking a match in a grid game closes the list, and the footer jumps up
+    // under the finger.
+    vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout'] })
+    try {
+      await render(<><button type="button">A match</button><ShellFooter /></>)
+      const tap = (label) => act(async () => {
+        button(label).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        button(label).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      })
+      await tap('A match')
+      vi.advanceTimersByTime(250)
+      await tap('Allow ads')
+      expect(store[KEY]).toBeUndefined()
+      expect(ask()).not.toBeNull()
+
+      vi.advanceTimersByTime(600)
+      await tap('Allow ads')
+      expect(store[KEY]).toBe('yes')
+    } finally { vi.useRealTimers() }
+  })
+
   it.each(['yes', 'no'])('is not asked again after "%s"', async (choice) => {
     store[KEY] = choice
     await render(<ShellFooter />)

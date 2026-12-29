@@ -47,19 +47,20 @@ function WeightClasses({ fighter }) {
   )
 }
 
-// Knockout's submit button appears with a pick, beside Cancel.
+// Knockout's submit button. It keeps its place without a pick, or Cancel would
+// grow into it, under the second tap of a double tap.
 function ConfirmButton({ ref, pick, onSubmit }) {
-  if (!pick) return null
+  const paint = (e, colour) => { if (pick) e.currentTarget.style.background = colour }
   return (
-    <button ref={ref} onClick={onSubmit} style={{
-      flex: 2, background: 'var(--gold)', border: 'none',
-      borderRadius: 8, color: 'var(--bg)', fontSize: 14, fontWeight: 700,
-      padding: '11px', cursor: 'pointer', transition: 'background 0.15s',
+    <button ref={ref} onClick={onSubmit} disabled={!pick} style={{
+      flex: 2, background: pick ? 'var(--gold)' : 'var(--surface)', border: 'none',
+      borderRadius: 8, color: pick ? 'var(--bg)' : 'var(--faint)', fontSize: 14, fontWeight: 700,
+      padding: '11px', cursor: pick ? 'pointer' : 'default', transition: 'background 0.15s, color 0.15s',
     }}
-      onMouseOver={e => { e.currentTarget.style.background = 'var(--gold-hover)' }}
-      onMouseOut={e => { e.currentTarget.style.background = 'var(--gold)' }}
+      onMouseOver={e => paint(e, 'var(--gold-hover)')}
+      onMouseOut={e => paint(e, 'var(--gold)')}
     >
-      Confirm: {pick.n}
+      {pick ? `Confirm: ${pick.n}` : 'Select a fighter first'}
     </button>
   )
 }

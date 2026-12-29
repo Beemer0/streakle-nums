@@ -1,6 +1,9 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { getAdChoice, setAdChoice, subscribeAdChoice } from './ads'
 import './AdChoice.css'
+
+// Two taps closer than this may be one double tap.
+const DOUBLE_TAP_MS = 500
 
 const useAdChoice = () => useSyncExternalStore(subscribeAdChoice, getAdChoice)
 
@@ -32,20 +35,34 @@ const ASK = {
  * @param {boolean} [props.isPinned] - keep it at the bottom of the screen
  */
 export function AdAsk({ isPinned = false }) {
-  if (useAdChoice() !== null) return null
+  const askRef = useRef(null)
+  const pressedElsewhere = useRef(-Infinity) // when the page was last pressed outside the question
+  const isAnswered = useAdChoice() !== null
+
+  useEffect(() => {
+    const onPress = (e) => { if (!askRef.current?.contains(e.target)) pressedElsewhere.current = performance.now() }
+    window.addEventListener('pointerdown', onPress, true)
+    return () => window.removeEventListener('pointerdown', onPress, true)
+  }, [])
+
+  if (isAnswered) return null
   const lang = navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en'
   const t = ASK[lang]
 
   // The clicked button goes away with the question, so focus moves to the
   // footer (a tap doesn't scroll to it). Not to a link in it: Words leaves
   // Enter to a focused link, so the next guess typed would open that page.
+  // The second tap of a double tap is no answer: the first can close a list
+  // above the footer, and bring the question up under the finger.
   const choose = (e, choice) => {
-    document.querySelector('footer')?.focus({ preventScroll: e.detail > 0 })
+    const isTap = e.detail > 0
+    if (isTap && performance.now() - pressedElsewhere.current < DOUBLE_TAP_MS) return
+    document.querySelector('footer')?.focus({ preventScroll: isTap })
     setAdChoice(choice)
   }
 
   return (
-    <section className={`ad-ask${isPinned ? ' ad-ask-pinned' : ''}`} lang={lang} aria-labelledby="ad-ask-title" data-no-page-shortcuts>
+    <section ref={askRef} className={`ad-ask${isPinned ? ' ad-ask-pinned' : ''}`} lang={lang} aria-labelledby="ad-ask-title" data-no-page-shortcuts>
       <div className="ad-ask-text">
         <b id="ad-ask-title">{t.title}</b>
         <p>{t.body} <a href="/privacy">{t.privacy}</a>.</p>

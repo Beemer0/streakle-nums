@@ -419,6 +419,17 @@ for (const g of GAMES) {
       expect(focused()).toBe(cellEl(2, 1))
     })
 
+    it('keeps the submit button\'s place after a miss, so a second tap can\'t land on Cancel', async () => {
+      await mount(g.Game)
+      const submit = () => button('Cancel').nextElementSibling
+      await openCell(0, 0)
+      expect(submit().disabled).toBe(true)
+      await answer(0, 0, wrongFor(0, 0))
+      expect(spoken()).toContain('8 guesses remaining')
+      expect(submit().disabled).toBe(true)
+      expect(submit().textContent).toMatch(/^Select a \w+ first$/)
+    })
+
     it('announces a right answer and moves focus to the next empty cell', async () => {
       await mount(g.Game)
       const right = rightFor(0, 0)
