@@ -78,6 +78,19 @@ describe('the headers Vercel sends', () => {
       ['https://a.espncdn.com', 'https://flagcdn.com', 'https://*.googleusercontent.com']))
     expect(csp['connect-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.supabase.co', 'https://en.wikipedia.org']))
     expect(csp['object-src']).toEqual(["'none'"])
+    // Google's consent message (EEA, UK, Switzerland), which AdSense brings.
+    const consent = 'https://fundingchoicesmessages.google.com'
+    for (const name of ['script-src', 'connect-src', 'frame-src']) expect(csp[name], name).toContain(consent)
+    expect(csp['frame-src']).toContain('https://*.gstatic.com')
+  })
+
+  it('allows fonts from this site only, where all of ours are', () => {
+    const csp = headersOf('/')['Content-Security-Policy-Report-Only']
+    expect(csp).toContain("; font-src 'self'; ")
+    const files = [...read('./fonts.css').matchAll(/url\(([^)]+)\)/g)].map(m => m[1])
+    expect(files.length).toBeGreaterThan(0)
+    expect(files.filter(f => !f.startsWith('./fonts/'))).toEqual([])
+    expect(read('../index.html')).not.toMatch(/fonts\.(googleapis|gstatic)\.com/)
   })
 })
 
