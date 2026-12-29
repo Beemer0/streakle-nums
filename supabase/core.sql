@@ -16,6 +16,13 @@
 -- before, the client inserted it (AuthProvider.jsx createProfile) under
 -- insert/update policies, so a player could rename themselves after another
 -- member in the standings.
+--
+-- From 2026-12-28 game_results.completed, score and swaps_used are NOT NULL,
+-- as saveResult.js always sends them. On a database created before that:
+--   alter table game_results
+--     alter column completed  set not null,
+--     alter column score      set not null,
+--     alter column swaps_used set not null;
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ── profiles: one row per account ───────────────────────────────────────────
@@ -92,9 +99,9 @@ create table game_results (
   user_id     uuid not null references profiles on delete cascade,
   game        text not null,
   puzzle_date date not null,
-  completed   boolean default false,
-  score       integer default 0,
-  swaps_used  integer default 0,
+  completed   boolean not null default false,
+  score       integer not null default 0,
+  swaps_used  integer not null default 0,
   created_at  timestamptz default timezone('utc', now()),
   unique (user_id, game, puzzle_date),
   -- A new game's key goes here too (games.test.js checks this copy).

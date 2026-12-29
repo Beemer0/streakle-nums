@@ -310,3 +310,58 @@ alter policy fp_delete_own on fight_picks to authenticated
     and exists (select 1 from ufc_events e
                 where e.id = event_id and e.starts_at > now())
   );
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- Hardening (written 2026-12-28; safe to run more than once)
+-- ════════════════════════════════════════════════════════════════════════════
+begin;
+
+-- 1. A pick stays on its fight. fp_update_own only checked who owned the row,
+--    and its with-check looks at the new fight, so a member could move a pick
+--    from a finished event onto an upcoming fight: that erased the old
+--    event's pick and carried its early created_at into the new event, where
+--    it won every tie-break. updated_at is the server's too now.
+create or replace function set_pick_event() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and new.fight_id <> old.fight_id then
+    raise exception 'a pick cannot move to another fight';
+  end if;
+  select event_id into new.event_id from fights where id = new.fight_id;
+  if new.event_id is null then
+    raise exception 'unknown fight %', new.fight_id;
+  end if;
+  if tg_op = 'INSERT' then
+    new.created_at := now();
+  else
+    new.created_at := old.created_at;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+revoke execute on function set_pick_event() from public, anon, authenticated, service_role;
+
+-- 2. Only a current member can change or delete a pick, and only while the
+--    pick's own event hasn't started (fp_update_own's with-check still covers
+--    the fight: not started, not scratched).
+alter policy fp_update_own on fight_picks to authenticated
+  using (
+    user_id = (select auth.uid())
+    and (select is_member_of('octagon'))
+    and exists (select 1 from ufc_events e
+                where e.id = event_id and e.starts_at > now())
+  );
+alter policy fp_delete_own on fight_picks to authenticated
+  using (
+    user_id = (select auth.uid())
+    and (select is_member_of('octagon'))
+    and exists (select 1 from ufc_events e
+                where e.id = event_id and e.starts_at > now())
+  );
+
+-- 3. A three-round fight can't end in round 4 or 5.
+alter table fights drop constraint if exists fights_end_round_within_rounds;
+alter table fights add constraint fights_end_round_within_rounds
+  check (end_round <= rounds);
+
+commit;
