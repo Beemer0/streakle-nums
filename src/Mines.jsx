@@ -388,12 +388,14 @@ export default function Mines() {
     pushTimeout(()=>setConfetti([]),1600);
   };
 
-  // Folds the running clock segment into the current rung's total.
-  const foldTime = () => {
-    const next = acc.slice()
-    if (segStart !== null) next[rung] += Math.max(0, Date.now() - segStart)
-    return next
-  }
+  // The rungs' times with the running clock segment folded in. A rung's time
+  // never goes down: another tab may have spent more on the same attempt.
+  const foldTime = useCallback(() => {
+    const running = segStart === null ? 0 : Math.max(0, Date.now() - segStart)
+    const own = acc.map((ms, i) => (i === rung ? ms + running : ms))
+    const stored = isToday ? readCheckpoint(seedDate) : null
+    return stored ? own.map((ms, i) => Math.max(ms, stored.acc[i])) : own
+  }, [acc, rung, segStart, isToday, seedDate])
 
   const explode = (hitIdx) => {
     const accNext = foldTime()
@@ -506,13 +508,11 @@ export default function Mines() {
   // ('ready' only on disk, as after a reload), so resume can tell it apart.
   const pause = useCallback(() => {
     if (segStart === null || tookOver()) return
-    const accNext = acc.slice()
-    accNext[rung] += Math.max(0, Date.now() - segStart)
-    const next = { ...g, acc: accNext }
+    const next = { ...g, acc: foldTime() }
     setG(next)
     setSegStart(null)
     persist({ ...next, phase: 'ready' })
-  }, [segStart, acc, rung, g, tookOver, persist])
+  }, [segStart, g, foldTime, tookOver, persist])
 
   // Back on screen, a board in play runs its clock again without waiting for
   // a dig: thinking time is play time. A board nobody has dug yet still
@@ -587,8 +587,8 @@ export default function Mines() {
     const idx = cellFromEvent(e)
     if (idx < 0) return
     if (suppressClick.current) { suppressClick.current = false; return }
+    setFocusIdx(idx) // before act, which may bring in another tab's board and its Tab stop
     act(idx)
-    setFocusIdx(idx)
   }
   const onContextMenu = (e) => {
     e.preventDefault()

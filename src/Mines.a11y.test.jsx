@@ -929,6 +929,24 @@ describe('Mines in a tab another tab has played past', () => {
     await tick(BOOM_MS)
     expect(rungName()).toBe('Medium')
     expect(saveResult).not.toHaveBeenCalled()
+    // Focus and the Tab stop are both on the new opening: an Enter now must
+    // not dig the tile the click was for.
+    const open = cell(generateBoard(TODAY, 1).open)
+    expect(document.activeElement).toBe(open)
+    expect(open.getAttribute('tabindex')).toBe('0')
+  })
+
+  it('counts the other tab’s time when it keeps its own board', async () => {
+    await mount({ strict: true })
+    otherTab({ rung: 0, hits: [0, 0, 0], acc: [300_000, 0, 0], phase: 'ready', hit: -1 })
+    await press(cell(firstDig(0)))
+    await tick(5_000)
+    await setVisibility('hidden')
+    expect(checkpoint().acc).toEqual([300_000, 0, 0])
+    await setVisibility('visible')
+    await tick(5_000)
+    await setVisibility('hidden')
+    expect(checkpoint().acc).toEqual([305_000, 0, 0])
   })
 
   it('keeps its half-dug board when the other tab only ran the clock', async () => {
