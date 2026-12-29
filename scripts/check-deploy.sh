@@ -59,7 +59,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE$js")
 if [ -n "$js" ] && [ "$code" = 200 ]; then say "ok 404 page script $js"; else bad "404 page script '$js' $code"; fi
 
 # Static files. ads.txt must match the repo's, as text/plain.
-for p in /robots.txt /sitemap.xml /manifest.webmanifest /favicon.svg /og-image.png; do
+for p in /robots.txt /sitemap.xml /manifest.webmanifest /favicon.svg /icon-192.png /icon-512.png /icon-maskable-512.png /apple-touch-icon.png /og-image.png; do
   code=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$SITE$p")
   case "$code" in 200*) say "ok $p $code";; *) bad "$p $code";; esac
 done
