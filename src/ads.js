@@ -93,10 +93,15 @@ function loadAds() {
 // Google's script reads the address of the page it runs on and of the one
 // before it, so neither may be a page of ours that ads stay off, or still hold
 // what sign-in came back with. (Another site's address is no secret of ours.)
+// One that can't be read might be either, so it counts as one.
 const isAdAddress = (href) => {
-  const url = new URL(href)
-  if (url.origin !== window.location.origin) return true
-  return AD_PATHS.has(url.pathname.replace(/(.)\/$/, '$1')) && !hasAuthParams(url)
+  try {
+    const url = new URL(href)
+    if (url.origin !== window.location.origin) return true
+    return AD_PATHS.has(url.pathname.replace(/(.)\/$/, '$1')) && !hasAuthParams(url)
+  } catch {
+    return false
+  }
 }
 const canRunAds = () => isAdAddress(window.location.href) && (!document.referrer || isAdAddress(document.referrer))
 

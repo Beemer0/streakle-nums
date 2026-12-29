@@ -129,6 +129,16 @@ describe('ads stay off the private pages', () => {
     expect(visit('/?error=access_denied&error_description=no')).toBe(0)
     // A link from the Supabase dashboard brings the session itself back.
     expect(visit('/#access_token=a.b.c&refresh_token=r1')).toBe(0)
+    expect(visit('/#refresh_token=r1')).toBe(0)
+    expect(visit('/#error=access_denied&error_code=otp_expired&error_description=no')).toBe(0)
+  })
+
+  it.each(['http://', 'not an address'])('stays off, without an error, when the page before is given as "%s"', (referrer) => {
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue(referrer)
+    pageIs('complete')
+    expect(() => ads.setAdChoice('yes')).not.toThrow()
+    expect(adScripts()).toEqual([])
+    expect(localStorage.getItem('streakle-ads')).toBe('yes')
   })
 
   it('goes by the address once the page has loaded, not when it starts', () => {

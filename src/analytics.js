@@ -1,15 +1,20 @@
 // Vercel Analytics records the full page URL. Drop the fragment and the OAuth
 // callback's query params so nothing from sign-in ever reaches the beacon.
 const AUTH_PARAMS = ['code', 'error', 'error_code', 'error_description']
+// A link sent from the Supabase dashboard comes back with the session itself,
+// or its error, after the # instead.
+const AUTH_FRAGMENT_PARAMS = ['access_token', 'refresh_token', ...AUTH_PARAMS]
 
 /**
- * Whether an address still holds what sign-in came back with: its query
- * params, or a session itself (a link sent from the Supabase dashboard).
+ * Whether an address still holds what sign-in came back with, in its query or
+ * after the #.
  *
  * @param {URL} url
  */
-export const hasAuthParams = (url) =>
-  AUTH_PARAMS.some(p => url.searchParams.has(p)) || url.hash.includes('access_token=')
+export const hasAuthParams = (url) => {
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  return AUTH_PARAMS.some(p => url.searchParams.has(p)) || AUTH_FRAGMENT_PARAMS.some(p => fragment.has(p))
+}
 
 export function scrubUrl(url) {
   const u = new URL(url)

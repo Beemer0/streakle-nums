@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest'
-import { scrubUrl, scrubAnalyticsEvent } from './analytics'
+import { hasAuthParams, scrubUrl, scrubAnalyticsEvent } from './analytics'
+
+describe('hasAuthParams', () => {
+  const has = (path) => hasAuthParams(new URL(path, 'https://playstreakle.com'))
+
+  it.each([
+    '/?code=abc-123', '/?error=access_denied', '/?utm_source=x&error_code=403', '/?error_description=Denied',
+    '/#access_token=eyJ.a.b&token_type=bearer', '/#refresh_token=r1', '/#token_type=bearer&refresh_token=r1',
+    '/#error=access_denied', '/#error_code=otp_expired', '/words#error_description=Email+link+is+invalid',
+  ])('finds what sign-in came back with in %s', (path) => {
+    expect(has(path)).toBe(true)
+  })
+
+  it.each(['/', '/#', '/words?utm_source=x', '/words#part', '/?q=access_token#google_vignette', '/#my_error=1'])(
+    'finds nothing in %s', (path) => {
+      expect(has(path)).toBe(false)
+    })
+})
 
 describe('scrubUrl', () => {
   it('drops an implicit-flow token fragment', () => {
