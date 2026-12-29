@@ -167,7 +167,7 @@ describe('Home game list focus ring', () => {
     const menuItems = [...host.querySelectorAll('a[href], button')]
       .filter(el => !el.classList.contains('game-row') && el !== footerLink)
     const names = menuItems.map(el => el.getAttribute('aria-label') || el.textContent.trim())
-    expect(names).toEqual(['Account menu', '🏆 Pool History', 'Sign out'])
+    expect(names).toEqual(['Account menu', '🏆 Pool History', 'Sign out', 'Privacy page', 'No ads', 'Allow ads'])
 
     for (const el of [footerLink, ...menuItems]) {
       const ring = await focusedStyle(el)

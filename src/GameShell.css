@@ -190,18 +190,19 @@
 
 /* ── Footer ─────────────────────────────────────────────────────────────── */
 .gs-foot {
+  width: 100%;
   margin-top: auto;
   padding-top: 40px;
   font-size: 12px;
   text-align: center;
 }
-.gs-foot a {
+.gs-foot > a {
   color: var(--muted);
   text-decoration: none;
   transition: color 0.15s;
 }
 @media (hover: hover) {
-  .gs-foot a:hover { color: var(--gold); }
+  .gs-foot > a:hover { color: var(--gold); }
 }
 
 /* ── <main>: the page's content, between the top bar and the footer ─────── */

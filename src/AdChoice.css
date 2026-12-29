@@ -1,0 +1,68 @@
+/* The ad question (AdAsk) and the Privacy page's ad switch (AdSetting). */
+.ad-ask {
+  width: min(560px, calc(100% - 32px));
+  margin: 0 auto 24px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+.ad-ask b { color: var(--ink); font-size: 14px; }
+.ad-ask a { color: var(--gold); text-decoration: underline; }
+.ad-ask-text { flex: 1; min-width: 0; }
+
+/* Sticky, not fixed: at the end of the page it takes its own place, so it
+   never hides the footer and nothing has to reserve room for it. */
+.ad-ask-pinned {
+  position: sticky;
+  bottom: 12px;
+  z-index: 50;
+  width: min(560px, 100%);
+  margin: 24px auto 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+/* A focused row must not end up under it. */
+html:has(.ad-ask-pinned) { scroll-padding-bottom: 190px; }
+
+/* Both answers look the same on purpose: neither is the "right" one. */
+.ad-ask-buttons { display: flex; flex-direction: column; gap: 8px; }
+.ad-ask button, .ad-setting button {
+  min-height: 36px;
+  padding: 0 14px;
+  background: transparent;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .ad-ask button:hover, .ad-setting button:hover { background: rgba(var(--gold-rgb), 0.14); }
+}
+@media (max-width: 520px) {
+  .ad-ask { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ad-ask-buttons { flex-direction: row; }
+  .ad-ask-buttons button { flex: 1; white-space: normal; }
+}
+
+.ad-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.ad-setting span { flex: 1 1 220px; color: var(--ink); }

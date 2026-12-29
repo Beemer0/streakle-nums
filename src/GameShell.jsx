@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useAuth } from './AuthContext'
 import UserMenu from './UserMenu'
+import { AdAsk } from './AdChoice'
 import { GAME_BY_KEY } from './games'
 import './GameShell.css'
 
@@ -44,6 +45,7 @@ export function TopBar({ showAccount = true }) {
 export function ShellFooter() {
   return (
     <footer className="gs-foot">
+      <AdAsk />
       <a href="/privacy">Privacy Policy / Politique de confidentialité</a>
     </footer>
   )

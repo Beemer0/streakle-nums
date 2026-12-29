@@ -7,6 +7,7 @@ import { streakStatus, RESULT_SAVED } from './streak'
 import { useSeo, PAGE_SEO } from './seo'
 import { GAMES, GROUPS } from './games'
 import GameIcon from './GameIcon'
+import { AdAsk } from './AdChoice'
 
 // Each game's { streak, atRisk } on `today`, from the player's results.
 function streaksByGame(results, today) {
@@ -207,6 +208,8 @@ export default function Home() {
         </a>
         <div style={{ marginTop: 6, color: 'var(--muted)' }}>© 2026 Streakle. All rights reserved.</div>
       </footer>
+
+      <AdAsk isPinned />
     </div>
   )
 }
