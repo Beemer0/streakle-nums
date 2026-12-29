@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { PAGE_SEO, PRERENDERED } from './seo'
 
 // Node 25's own (method-less, without --localstorage-file) localStorage
 // shadows happy-dom's, so each test brings a plain in-memory one.
@@ -79,6 +80,72 @@ describe('ads are opt-in', () => {
     ads.setAdChoice('yes')
     expect(adScripts()).toHaveLength(1)
     expect(localStorage.getItem('streakle-ads')).toBe('yes')
+  })
+})
+
+// Google's script sends the address of the page it runs on, and of the page
+// before (document.referrer).
+describe('ads stay off the private pages', () => {
+  const HOME = window.location.href
+  const visit = (path, referrer = '') => {
+    window.happyDOM.setURL(new URL(path, HOME).href)
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue(referrer && new URL(referrer, HOME).href)
+    pageIs('complete')
+    localStorage.setItem('streakle-ads', 'yes')
+    ads.startAds()
+    return adScripts().length
+  }
+  afterEach(() => window.happyDOM.setURL(HOME))
+
+  it('runs on every public page but sign-in, with or without a trailing slash', () => {
+    const paths = PRERENDERED.filter(key => key !== 'login').map(key => PAGE_SEO[key].path)
+    expect(paths).toHaveLength(11)
+    for (const path of paths) {
+      for (const url of [path, `${path}/`.replace('//', '/'), `${path}?utm_source=x`, `${path}#part`]) {
+        expect(visit(url), url).toBe(1)
+        adScripts().forEach(s => s.remove())
+      }
+    }
+  })
+
+  it.each([
+    '/login', '/login/', '/bracket', '/octagon', '/octagon/', '/pools', '/pools/', '/pools/x',
+    '/no-such-page', '/words/extra', '/404',
+  ])('never loads on %s, though the visitor allows ads', (path) => {
+    expect(visit(path)).toBe(0)
+    // Allowing them there is remembered for the pages that have them.
+    ads.setAdChoice('yes')
+    expect(adScripts()).toEqual([])
+    expect(localStorage.getItem('streakle-ads')).toBe('yes')
+  })
+
+  it.each([['/octagon', 0], ['/bracket/', 0], ['/login', 0], ['/words', 1], ['https://www.google.com/', 1]])(
+    'on the page opened from %s, loads %i', (referrer, scripts) => {
+      expect(visit('/', referrer)).toBe(scripts)
+    })
+
+  it('waits for the next page when sign-in has just come back with its code', () => {
+    expect(visit('/?code=abc-123')).toBe(0)
+    expect(visit('/?error=access_denied&error_description=no')).toBe(0)
+  })
+
+  it('goes by the address once the page has loaded, not when it starts', () => {
+    window.happyDOM.setURL(new URL('/?code=abc-123', HOME).href)
+    localStorage.setItem('streakle-ads', 'yes')
+    pageIs('interactive')
+    ads.startAds()
+    window.happyDOM.setURL(HOME) // the code was used, and taken out
+    window.dispatchEvent(new Event('load'))
+    expect(adScripts()).toHaveLength(1)
+  })
+
+  it('has nothing to reload when ads are turned off there', () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    visit('/octagon')
+    document.cookie = '__gads=1; path=/'
+    ads.setAdChoice('no')
+    expect(reload).not.toHaveBeenCalled()
+    expect(document.cookie).not.toContain('__gads')
   })
 })
 

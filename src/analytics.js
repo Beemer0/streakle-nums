@@ -2,11 +2,14 @@
 // callback's query params so nothing from sign-in ever reaches the beacon.
 const AUTH_PARAMS = ['code', 'error', 'error_code', 'error_description']
 
+/** @param {URL} url */
+export const hasAuthParams = (url) => AUTH_PARAMS.some(p => url.searchParams.has(p))
+
 export function scrubUrl(url) {
   const u = new URL(url)
   u.hash = ''
   // Touch the query only when it holds one: deleting re-encodes the rest.
-  if (AUTH_PARAMS.some(p => u.searchParams.has(p))) AUTH_PARAMS.forEach(p => u.searchParams.delete(p))
+  if (hasAuthParams(u)) AUTH_PARAMS.forEach(p => u.searchParams.delete(p))
   return u.href
 }
 

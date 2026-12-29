@@ -1,13 +1,21 @@
 // Google ads, only with the visitor's consent (Quebec's Law 25 and the GDPR
 // both want it before ad cookies). Nothing from Google's ad servers loads
-// until they allow ads, and then only once the page itself has loaded.
+// until they allow ads, and then only once the page itself has loaded, and
+// never on sign-in, a private pool or an address no page has (canRunAds).
 // index.html carries the publisher's ID as a <meta>, never the script.
+import { hasAuthParams } from './analytics'
+import { PAGE_SEO, PRERENDERED } from './seo'
+
 export const ADS_SRC = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3642744294532109'
 const CHOICE_KEY = 'streakle-ads'
 const CHANGED = 'streakle:ad-choice'
 // The first-party cookies Google's script sets on this site. Its cookies on
 // its own domains are out of our reach.
 const AD_COOKIES = ['__gads', '__gpi', '__eoi']
+
+// The pages ads may run on: the public ones but sign-in. The private pools and
+// addresses no page has are left out by not being listed.
+const AD_PATHS = new Set(PRERENDERED.filter(key => key !== 'login').map(key => PAGE_SEO[key].path))
 
 // The choice when storage is blocked: good for this page view only.
 let unsaved = null
@@ -82,10 +90,20 @@ function loadAds() {
   else window.addEventListener('load', addAdScript, { once: true })
 }
 
+// Google's script reads the address of the page it runs on and of the one
+// before it, so neither may be a page of ours that ads stay off, or still hold
+// what sign-in came back with. (Another site's address is no secret of ours.)
+const isAdAddress = (href) => {
+  const url = new URL(href)
+  if (url.origin !== window.location.origin) return true
+  return AD_PATHS.has(url.pathname.replace(/(.)\/$/, '$1')) && !hasAuthParams(url)
+}
+const canRunAds = () => isAdAddress(window.location.href) && (!document.referrer || isAdAddress(document.referrer))
+
 const adScript = () => document.querySelector(`script[src="${ADS_SRC}"]`)
 
 function addAdScript() {
-  if (getAdChoice() !== 'yes' || adScript()) return
+  if (getAdChoice() !== 'yes' || adScript() || !canRunAds()) return
   const script = document.createElement('script')
   script.src = ADS_SRC
   script.async = true
