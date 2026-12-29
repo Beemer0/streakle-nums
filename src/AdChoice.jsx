@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { getAdChoice, setAdChoice, subscribeAdChoice } from './ads'
 import './AdChoice.css'
 
@@ -36,14 +36,16 @@ const ASK = {
  */
 export function AdAsk({ isPinned = false }) {
   const askRef = useRef(null)
+  const titleId = useId()
   const pressedElsewhere = useRef(-Infinity) // when the page was last pressed outside the question
   const isAnswered = useAdChoice() !== null
 
   useEffect(() => {
+    if (isAnswered) return
     const onPress = (e) => { if (!askRef.current?.contains(e.target)) pressedElsewhere.current = performance.now() }
     window.addEventListener('pointerdown', onPress, true)
     return () => window.removeEventListener('pointerdown', onPress, true)
-  }, [])
+  }, [isAnswered])
 
   if (isAnswered) return null
   const lang = navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en'
@@ -62,9 +64,9 @@ export function AdAsk({ isPinned = false }) {
   }
 
   return (
-    <section ref={askRef} className={`ad-ask${isPinned ? ' ad-ask-pinned' : ''}`} lang={lang} aria-labelledby="ad-ask-title" data-no-page-shortcuts>
+    <section ref={askRef} className={`ad-ask${isPinned ? ' ad-ask-pinned' : ''}`} lang={lang} aria-labelledby={titleId} data-no-page-shortcuts>
       <div className="ad-ask-text">
-        <b id="ad-ask-title">{t.title}</b>
+        <b id={titleId}>{t.title}</b>
         <p>{t.body} <a href="/privacy">{t.privacy}</a>.</p>
       </div>
       <div className="ad-ask-buttons">

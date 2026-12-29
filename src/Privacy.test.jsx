@@ -49,6 +49,12 @@ describe('the privacy policy', () => {
     expect(french().textContent).toContain('est le propriétaire de Streakle : lucaboemio@gmail.com')
   })
 
+  it('leaves the ad question to its own switch, not asked again in the footer', () => {
+    expect(host.querySelector('.ad-setting')).not.toBeNull()
+    expect(host.querySelector('.ad-ask')).toBeNull()
+    expect(host.querySelector('footer a').getAttribute('href')).toBe('/privacy')
+  })
+
   it('lets a visitor see and change their ad choice, in both languages at once', async () => {
     const statuses = () => [...host.querySelectorAll('[role="status"]')].map(s => s.textContent)
     expect(statuses()).toEqual(["Ads are off: you haven't chosen yet.", "Les annonces sont désactivées : vous n'avez pas encore choisi."])

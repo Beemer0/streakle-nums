@@ -174,8 +174,9 @@ function French() {
 
 export default function Privacy() {
   useSeo(PAGE_SEO.privacy)
+  // The page has its own ad switch (AdSetting), so the footer doesn't ask too.
   return (
-    <PageShell title="PRIVACY POLICY" date="Last updated December 28, 2026 · Mise à jour le 28 décembre 2026" width={680}>
+    <PageShell title="PRIVACY POLICY" date="Last updated December 28, 2026 · Mise à jour le 28 décembre 2026" width={680} showAdAsk={false}>
       <div style={{ color: 'var(--text-2)', lineHeight: 1.8, fontSize: 14, marginTop: 20 }}>
         <p style={{ marginBottom: 24 }}><a href="#francais" lang="fr" style={linkStyle}>Lire en français</a></p>
         <English />

@@ -84,6 +84,43 @@ describe('the ad question', () => {
     expect(ask()).toBeNull()
   })
 
+  it('watches the page\'s presses only while it is on it', async () => {
+    const watching = new Set()
+    const { addEventListener, removeEventListener } = window
+    vi.spyOn(window, 'addEventListener').mockImplementation((type, fn, ...rest) => {
+      if (type === 'pointerdown') watching.add(fn)
+      addEventListener.call(window, type, fn, ...rest)
+    })
+    vi.spyOn(window, 'removeEventListener').mockImplementation((type, fn, ...rest) => {
+      if (type === 'pointerdown') watching.delete(fn)
+      removeEventListener.call(window, type, fn, ...rest)
+    })
+    store[KEY] = 'no'
+    await render(<ShellFooter />)
+    expect(watching.size).toBe(0)
+
+    // The site's storage was cleared in another tab: the question is back.
+    store = {}
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: null })) })
+    expect(ask()).not.toBeNull()
+    expect(watching.size).toBe(1)
+    await press('No ads')
+    expect(watching.size).toBe(0)
+  })
+
+  it('has a name of its own when a page holds two', async () => {
+    await render(<><AdAsk /><AdAsk isPinned /></>)
+    const names = [...host.querySelectorAll('.ad-ask')].map(el => el.getAttribute('aria-labelledby'))
+    expect(new Set(names).size).toBe(2)
+    for (const id of names) expect(document.getElementById(id).textContent).toBe('Can we show Google ads?')
+  })
+
+  it('can be left out of a footer that keeps its link', async () => {
+    await render(<ShellFooter showAdAsk={false} />)
+    expect(ask()).toBeNull()
+    expect(host.querySelector('footer a').getAttribute('href')).toBe('/privacy')
+  })
+
   it('is asked in French when the browser is in French', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-CA')
     await render(<AdAsk />)

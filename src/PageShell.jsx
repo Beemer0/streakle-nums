@@ -12,9 +12,10 @@ import { TopBar, ShellFooter } from './GameShell'
  * @param {string} [props.date] - the muted line under that (a game's puzzle date)
  * @param {number} [props.width] - the content column's max width, px
  * @param {boolean} [props.showAccount] - false leaves the top bar's account side empty
+ * @param {boolean} [props.showAdAsk] - false leaves the ad question out of the footer
  * @param {import('react').ReactNode} props.children - the page's content
  */
-export default function PageShell({ title, subtitle, date, width = 640, showAccount = true, children }) {
+export default function PageShell({ title, subtitle, date, width = 640, showAccount = true, showAdAsk = true, children }) {
   return (
     <div className="gs gs-page">
       <TopBar showAccount={showAccount} />
@@ -30,7 +31,7 @@ export default function PageShell({ title, subtitle, date, width = 640, showAcco
         {date && <div className="gs-date">{date}</div>}
         <div className="gs-body" style={{ maxWidth: width }}>{children}</div>
       </main>
-      <ShellFooter />
+      <ShellFooter showAdAsk={showAdAsk} />
     </div>
   )
 }

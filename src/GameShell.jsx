@@ -41,11 +41,16 @@ export function TopBar({ showAccount = true }) {
   )
 }
 
-/** The footer every framed page ends with. */
-export function ShellFooter() {
+/**
+ * The footer every framed page ends with.
+ *
+ * @param {object} props
+ * @param {boolean} [props.showAdAsk] - false leaves out the ad question
+ */
+export function ShellFooter({ showAdAsk = true }) {
   return (
     <footer className="gs-foot" tabIndex={-1}>
-      <AdAsk />
+      {showAdAsk && <AdAsk />}
       <a href="/privacy">Privacy Policy / Politique de confidentialité</a>
     </footer>
   )
