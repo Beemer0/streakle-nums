@@ -774,20 +774,28 @@ for (const g of GAMES) {
       expect(spoken()).not.toContain('shown')
     })
 
-    it('takes the second tap of a double tap on a match for nothing, on Submit or Cancel', async () => {
+    it('takes the second tap of a double tap on a match for nothing, wherever it lands', async () => {
       // A tap or a mouse click, unlike a key or el.click(), has a click count.
-      const tap = (el) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+      const tap = (el) => act(async () => {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      })
+      const followed = vi.fn((e) => e.preventDefault())
       await mount(g.Game)
       await openCell(0, 0)
+      const asks = input().getAttribute('aria-label')
       await type(wrongFor(0, 0).n)
       await tap(rows()[0])
-      // The list has closed, and the finger is now over the buttons.
+      const picked = input().value
+      // The list has closed and the page is shorter, so the finger can be over
+      // the buttons, another cell or the footer's link.
       await tick(250)
-      await tap(button(g.submit))
-      await tap(button('Cancel'))
+      const link = host.querySelector('footer a[href="/privacy"]')
+      link.addEventListener('click', followed)
+      for (const el of [button(g.submit), button('Cancel'), cellEl(1, 1), cellEl(0, 0), link]) await tap(el)
       expect(host.textContent).toContain('9 guesses left')
       expect(button(g.submit).disabled).toBe(false)
-      expect(input()).not.toBeNull()
+      expect([input().value, input().getAttribute('aria-label')]).toEqual([picked, asks])
+      expect(followed).not.toHaveBeenCalled()
 
       // A tap that is one of its own counts.
       await tick(300)

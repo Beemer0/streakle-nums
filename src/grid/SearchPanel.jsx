@@ -28,6 +28,27 @@ function useRevealList(panelRef, listRef, shownCount) {
   }, [panelRef, listRef, shownCount])
 }
 
+/**
+ * A pick closes the list and shortens the page, so anything can come up under
+ * the finger: Submit, Cancel, another cell, the footer's link. The second tap
+ * of a double tap on a match is stopped before any of them hears it.
+ *
+ * @returns {(e: import('react').MouseEvent) => void} marks the tap that picked
+ */
+function useSecondTapGuard() {
+  const tappedAt = useRef(-Infinity)
+  useEffect(() => {
+    const swallow = (e) => {
+      if (!isSecondTap(e, tappedAt.current)) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener('click', swallow, true)
+    return () => window.removeEventListener('click', swallow, true)
+  }, [])
+  return (e) => { if (e.detail > 0) tappedAt.current = e.timeStamp }
+}
+
 function Match({ game, answer, isLast, onChoose, onKeyDown }) {
   return (
     <div className={`${game.classPrefix}-opt`} role="button" tabIndex={0} onClick={onChoose} onKeyDown={onKeyDown} style={{
@@ -62,10 +83,10 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
   const panelRef = useRef(null)
   const listRef = useRef(null)
   const submitRef = useRef(null)
-  const tappedAt = useRef(-Infinity) // when a match was last picked with a tap or a click
   const hintId = useId()
 
   useRevealList(panelRef, listRef, shownCount)
+  const markTap = useSecondTapGuard()
 
   // The search box takes focus whenever a cell opens.
   useEffect(() => {
@@ -78,14 +99,9 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
     focusAfterRender(() => submitRef.current)
   }
   const tapMatch = (e, answer) => {
-    if (e.detail > 0) tappedAt.current = e.timeStamp
+    markTap(e)
     choose(answer)
   }
-
-  // A pick closes the list, which brings these two up under the finger: a
-  // double tap's second tap is neither a guess spent nor a search closed.
-  const handleSubmit = (e) => { if (!isSecondTap(e, tappedAt.current)) onSubmit() }
-  const handleCancel = (e) => { if (!isSecondTap(e, tappedAt.current)) onCancel() }
 
   // Escape closes the match list first, then the search (back to its cell).
   const handlePanelKey = (e) => {
@@ -144,8 +160,8 @@ export default function SearchPanel({ game, id, cell, headers, search, focusAfte
         <div style={{ color: 'var(--text-2)', fontSize: 12, textAlign: 'center', marginTop: 8 }}>{emptyText}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button type="button" onClick={handleCancel} style={{ flex: 1, background: 'none', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--gold)', cursor: 'pointer', fontSize: 12, padding: '8px' }}>Cancel</button>
-        <SubmitButton ref={submitRef} pick={pick} onSubmit={handleSubmit} />
+        <button type="button" onClick={onCancel} style={{ flex: 1, background: 'none', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--gold)', cursor: 'pointer', fontSize: 12, padding: '8px' }}>Cancel</button>
+        <SubmitButton ref={submitRef} pick={pick} onSubmit={onSubmit} />
       </div>
     </div>
   )
