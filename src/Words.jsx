@@ -8,7 +8,6 @@ import { saveResult } from './saveResult';
 import { useStreak } from './useStreak';
 import { useBoardDate } from './useBoardDate';
 import { evaluate } from './evaluate';
-import validWordsRaw from './validWords.txt?raw';
 import { useSeo, PAGE_SEO } from './seo';
 import { slotHoldsLaterDay } from './checkpointSlot';
 import { useAnnouncer } from './useAnnouncer';
@@ -17,7 +16,22 @@ import { getDailyWord } from './words/schedule';
 
 // Full Wordle-style valid-guess list (~14.8k 5-letter words).
 // Source data lives in validWords.txt (github.com/tabatkins/wordle-list).
-const VALID_WORDS = new Set(validWordsRaw.trim().toLowerCase().split(/\s+/))
+// It outweighs the rest of the page, so it is a file of its own that the board
+// never waits for: null until it arrives, then kept for the whole page load.
+// A failed load is logged here and dropped, so the next call tries again.
+const SLOW_LIST_MS = 400; // a waiting guess says why after this
+let validWords = null;
+let loadingWords = null;
+function loadValidWords() {
+  loadingWords ??= import('./validWords.txt?raw').then(list => {
+    validWords = new Set(list.default.trim().toLowerCase().split(/\s+/));
+  }).catch(error => {
+    loadingWords = null;
+    console.error('Error loading the word list:', error);
+    throw error;
+  });
+  return loadingWords;
+}
 
 function formatDate(dateStr) {
   let d = new Date();
@@ -77,7 +91,7 @@ const css = `
 @keyframes bounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}}
 @keyframes letterPop{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
 @keyframes cardFlip{0%{transform:rotateY(0deg)}100%{transform:rotateY(180deg)}}
-@keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes wdToastIn{from{transform:translate(-50%,20px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @keyframes confetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(130px) rotate(720deg);opacity:0}}
 .wd-board,.wd-kb{--wd-vh:100vh;--wd-key:clamp(42px,calc((var(--wd-vh) - 210px) / 9 - 2px),50px)}
 @supports (height:100dvh){.wd-board,.wd-kb{--wd-vh:100dvh}}
@@ -216,26 +230,50 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
   // Set the moment the deciding guess (a win or the sixth) is submitted, well
   // before gameOver lands after its reveal: from then on no key is taken.
   const decidedRef = useRef(initial.gameOver);
+  // The guess waiting for the word list, if any: an object of its own, so one
+  // taken back (a letter deleted, another day picked, the page left) is never
+  // mistaken for a later one.
+  const heldRef = useRef(null);
   const [announce, liveRegion] = useAnnouncer();
   const resultRef = useRef(null);
   const wasOverRef = useRef(initial.gameOver);
   // What to say once focus is on the result: a focus move cancels speech
   // already queued, so a loss's answer is announced after it, not with it.
   const afterFocusRef = useRef(null);
+  const messageTimer = useRef(null);
+
+  // Fetch the word list once the board has painted (the timeout runs after the
+  // frame), unless there is nothing left to guess.
+  const canGuess = !initial.gameOver;
+  useEffect(()=>{
+    if (!canGuess) return;
+    let timer;
+    const frame=requestAnimationFrame(()=>{
+      timer=setTimeout(()=>loadValidWords().catch(()=>{ /* logged; the next guess asks again */ }));
+    });
+    return ()=>{ cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [canGuess]);
+  useEffect(()=>()=>{ heldRef.current=null; }, []);
 
   // Finishing unmounts the keyboard; move focus to the result so keyboard and
-  // screen-reader users land somewhere (not on a reload of a finished game).
+  // screen-reader users land somewhere (not on a reload of a finished game,
+  // and never out of an open Archive).
   useEffect(()=>{
     if (showFact&&!wasOverRef.current) {
-      resultRef.current?.focus();
+      if (!keysBlocked) resultRef.current?.focus();
       if (afterFocusRef.current) announce(afterFocusRef.current);
       afterFocusRef.current=null;
     }
     wasOverRef.current=showFact;
-  }, [showFact, announce]);
+  }, [showFact, announce, keysBlocked]);
 
   // The toast is visual; spoken (default: the same text, null: nothing) goes to screen readers.
-  const showMsg = useCallback((msg, dur=1800, spoken=msg) => { setMessage(msg); if (spoken) announce(spoken); setTimeout(()=>setMessage(null), dur); }, [announce]);
+  const showMsg = useCallback((msg, dur=1800, spoken=msg) => {
+    setMessage(msg);
+    if (spoken) announce(spoken);
+    clearTimeout(messageTimer.current); // the last message's, or it would cut this one short
+    messageTimer.current=setTimeout(()=>setMessage(null), dur);
+  }, [announce]);
 
   const spawnConfetti = () => {
     const items = Array.from({length:30},(_,i)=>({
@@ -246,18 +284,16 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
     setTimeout(()=>setConfetti([]),1600);
   };
 
-  const submitGuess = useCallback(() => {
-    if (decidedRef.current || revealingRef.current) return;
-    if (input.length!==COLS) {
-      setShakeRow(current); setTimeout(()=>setShakeRow(null),600);
-      showMsg('Not enough letters'); return;
-    }
-    if (!VALID_WORDS.has(input.toLowerCase()) && !WORDS.some(w=>w.word===input)) {
-      setShakeRow(current); setTimeout(()=>setShakeRow(null),600);
-      showMsg('Not a valid word!'); return;
-    }
+  const refuseGuess = useCallback((why) => {
+    setShakeRow(current); setTimeout(()=>setShakeRow(null),600);
+    showMsg(why);
+  }, [current, showMsg]);
+
+  // Spends a guess on the typed word, already known to be a valid one.
+  const playGuess = useCallback(() => {
     const result = evaluate(input, daily.word);
     revealingRef.current = true;
+    setMessage(null); // whatever held the guess up is over
     const rowIdx = current;
     const submittedInput = input;
     const isWin=result.every(s=>s===ST.correct);
@@ -310,10 +346,38 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
     }, totalDelay);
   }, [input, current, guesses, daily.word, isToday, seedDate, announce, showMsg]);
 
+  // A guess made before the word list is in waits for it, unspent, with its
+  // letters in the row. Until then only Backspace changes the row, and that
+  // takes the guess back, so what plays is always what is on the board.
+  const submitGuess = useCallback(() => {
+    if (decidedRef.current || revealingRef.current) return;
+    const sayLoading=()=>showMsg('Loading the word list…');
+    if (heldRef.current) { sayLoading(); return; }
+    if (input.length!==COLS) { refuseGuess('Not enough letters'); return; }
+    // The bank's words, the day's answer among them, are valid without the list.
+    if (WORDS.some(w=>w.word===input)) { playGuess(); return; }
+    const judge=()=>{
+      if (validWords.has(input.toLowerCase())) playGuess();
+      else refuseGuess('Not a valid word!');
+    };
+    if (validWords) { judge(); return; }
+
+    const held={};
+    heldRef.current=held;
+    setTimeout(()=>{ if (heldRef.current===held) sayLoading(); }, SLOW_LIST_MS);
+    const ifStillHeld=(then)=>()=>{
+      if (heldRef.current!==held) return;
+      heldRef.current=null;
+      then();
+    };
+    const failed="Couldn't load the word list. Try again.";
+    loadValidWords().then(ifStillHeld(judge), ifStillHeld(()=>showMsg(failed, 3000, `${failed} No guess was used.`)));
+  }, [input, playGuess, refuseGuess, showMsg]);
+
   const handleKey = useCallback((key) => {
     if (decidedRef.current || revealingRef.current) return;
     if (key==='ENTER') { submitGuess(); return; }
-    if (key==='⌫'||key==='BACKSPACE') { setInput(i=>i.slice(0,-1)); return; }
+    if (key==='⌫'||key==='BACKSPACE') { heldRef.current=null; setInput(i=>i.slice(0,-1)); return; }
     if (/^[A-Z]$/.test(key)&&input.length<COLS) setInput(i=>i+key);
   }, [input, submitGuess]);
 
@@ -398,7 +462,7 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
 
       {/* Over the header's How to play and Archive: taps go through it. */}
       {message&&(
-        <div style={{position:'fixed',top:80,left:'50%',transform:'translateX(-50%)',background:'var(--ink)',borderRadius:8,padding:'8px 20px',fontSize:14,fontWeight:700,color:'var(--bg)',zIndex:50,animation:'slideUp 0.2s ease',whiteSpace:'nowrap',pointerEvents:'none'}}>
+        <div style={{position:'fixed',top:80,left:'50%',transform:'translateX(-50%)',background:'var(--ink)',borderRadius:8,padding:'8px 20px',fontSize:14,fontWeight:700,color:'var(--bg)',zIndex:50,animation:'wdToastIn 0.2s ease',whiteSpace:'nowrap',pointerEvents:'none'}}>
           {message}
         </div>
       )}

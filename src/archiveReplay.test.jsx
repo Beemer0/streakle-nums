@@ -163,6 +163,7 @@ describe('Words', () => {
   it('never saves a loss on an archive day', async () => {
     await mount(WordsGame)
     await pickArchiveDay(PAST)
+    await act(() => vi.dynamicImportSettled()) // the word list, which a miss waits for
     const misses = ['CRANE', 'SLOTH', 'PIVOT', 'MUDDY', 'WHELK', 'JAZZY', 'FROWN'].filter(w => w !== wordFor(PAST))
     for (const w of misses.slice(0, 6)) await typeWord(w)
     expect(ended()).toBe(true)

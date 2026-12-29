@@ -5,6 +5,22 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // React and the router, which only change with a dependency update, in
+        // a file of their own: a deploy that touches app code leaves its hash,
+        // and so every returning player's cached copy, alone. Not everything in
+        // node_modules: Supabase stays out of the first load (supabaseLoader.js).
+        codeSplitting: {
+          groups: [{
+            name: 'vendor',
+            test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler|react-router|react-router-dom)[\\/]/,
+          }],
+        },
+      },
+    },
+  },
   test: {
     // .claude holds session worktrees: whole copies of the repo and its tests.
     exclude: [...configDefaults.exclude, '.claude/**', 'dist/**'],

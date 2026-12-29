@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -75,6 +75,17 @@ const rowResult = (r, w) => {
 }
 
 let host, root
+// The page loads its word list once the board has painted, which a player's
+// has long done by their first guess. Have it in hand here too (the tests of
+// the list itself, in Words.daily.test.jsx, load the page afresh).
+beforeAll(async () => {
+  vi.useFakeTimers()
+  await mount()
+  await tick(100)
+  await act(() => vi.dynamicImportSettled())
+  unmount()
+  vi.useRealTimers()
+})
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 9, 21, 12))
@@ -503,6 +514,17 @@ describe('Words messages (F299)', () => {
     expect(getComputedStyle(toast).pointerEvents).toBe('none')
     await click(howToButton())
     expect(howToButton().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  // Its transform is what centres it, and a keyframe's transform replaces
+  // that one for as long as the entrance runs.
+  it('stays centred while it slides in', async () => {
+    await mount()
+    await submit('CR')
+    const toast = [...host.querySelectorAll('div')].find(d => d.textContent === 'Not enough letters' && d !== liveRegion())
+    const css = [...host.querySelectorAll('style')].map(s => s.textContent).join('')
+    const [, frames] = css.match(new RegExp(`@keyframes ${toast.style.animation.split(' ')[0]}\\{((?:[^{}]*\\{[^}]*\\})*)\\}`))
+    expect(frames.match(/transform:[^;}]*/g)).toEqual(['transform:translate(-50%,20px)', 'transform:translate(-50%,0)'])
   })
 })
 

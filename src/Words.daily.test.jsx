@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from './AuthContext'
@@ -64,6 +65,17 @@ const MISSES = ['CRANE', 'SLOTH', 'PIVOT', 'MUDDY', 'WHELK', 'JAZZY', 'FROWN', '
   .filter(w => w !== ANSWER && w !== wordFor(YESTERDAY) && w !== wordFor(PAST))
 
 let host, root
+// The page loads its word list once the board has painted, which a player's
+// has long done by their first guess. Have it in hand here too (the tests of
+// the list itself, at the end, load the page afresh).
+beforeAll(async () => {
+  vi.useFakeTimers()
+  await mount()
+  await tick(100)
+  await act(() => vi.dynamicImportSettled())
+  unmount()
+  vi.useRealTimers()
+})
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 9, 21, 12))
@@ -82,12 +94,13 @@ function unmount() {
   host.remove()
   root = null
 }
-async function mount() {
+// `page`: a freshly loaded copy of the page (see loadPage), else the shared one.
+async function mount(page = { Game: WordsGame, Auth: AuthContext }) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
   await act(async () => {
-    root.render(<AuthContext.Provider value={{ user: USER, signOut() {} }}><WordsGame /></AuthContext.Provider>)
+    root.render(<page.Auth.Provider value={{ user: USER, signOut() {} }}><page.Game /></page.Auth.Provider>)
   })
 }
 // A reload: a fresh root, with localStorage kept.
@@ -435,5 +448,212 @@ describe('Words: a tab left open since yesterday', () => {
     expect(rowText(0)).toBe('')
     await typeWord(MISSES[1])
     expect(saved()).toEqual({ v: 1, date: TODAY, sig: SIG, guesses: [MISSES[1]] })
+  })
+})
+
+// The word list is a file of its own, loaded once the board has painted, so
+// a guess can come before it (F186).
+describe('Words: the word list', () => {
+  const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+  const LIST = source('./validWords.txt')
+  const FAILED = "Couldn't load the word list. Try again."
+  let requests // the page's asks for the list, each answered by the test
+  const answer = (respond) => act(async () => { respond(); await vi.dynamicImportSettled() })
+  const arrives = (n = 0) => answer(() => requests[n].resolve({ default: LIST }))
+  const fails = (n = 0) => answer(() => requests[n].reject(new Error('Failed to fetch dynamically imported module')))
+
+  // A page load: the modules afresh, with no word list yet.
+  async function loadPage() {
+    vi.resetModules()
+    requests = []
+    vi.doMock('./validWords.txt?raw', () => new Promise((resolve, reject) => { requests = [...requests, { resolve, reject }] }))
+    const { default: Game } = await import('./Words.jsx')
+    const { AuthContext: Auth } = await import('./AuthContext')
+    await mount({ Game, Auth })
+  }
+  // ...and its first frame, after which the page asks for the list.
+  async function openPage() {
+    await loadPage()
+    await tick(100)
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+  }
+  const press = (key) => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
+  const toast = () => [...host.querySelectorAll('div')].find(d => d.style.position === 'fixed' && d.style.top === '80px')?.textContent ?? null
+  const live = () => host.querySelector('[aria-live="polite"]').textContent.replace(/\u200b/g, '')
+  const spokenRow = (r) => host.querySelectorAll('ul[aria-label="Guesses"] > li')[r].textContent
+  const spelled = (w) => w.split('').join(' ')
+  const expectUnspent = (letters) => {
+    expect(rowText(0)).toBe(letters)
+    expect(rowText(1)).toBe('')
+    expect(spokenRow(0)).toBe(`Guess 1: ${spelled(letters)}`)
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(saveResult).not.toHaveBeenCalled()
+  }
+  let log
+  beforeEach(() => { log = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => {
+    vi.doUnmock('./validWords.txt?raw')
+    vi.resetModules()
+  })
+
+  it('asks for the list once, after the board has painted', async () => {
+    await loadPage()
+    expect(keyboard()).not.toBeNull()
+    expect(requests).toHaveLength(0)
+    await tick(100)
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    await arrives()
+    await pickArchiveDay(PAST) // another board, the same page
+    await typeWord(MISSES[0])
+    expect(rowText(0)).toBe(MISSES[0])
+    expect(requests).toHaveLength(1)
+  })
+
+  it('leaves the list alone while a finished board is on show', async () => {
+    store({ v: 1, date: TODAY, sig: SIG, guesses: [ANSWER] })
+    await loadPage()
+    await tick(5000)
+    expect(ended()).toBe(true)
+    expect(requests).toHaveLength(0)
+  })
+
+  it('holds a guess made before the list arrives, then plays it once', async () => {
+    await openPage()
+    await submit(MISSES[0])
+    await tick(300)
+    expect(toast()).toBeNull() // no flash when the list is about to arrive
+    await tick(200)
+    expect(toast()).toBe('Loading the word list…')
+    expect(live()).toBe('Loading the word list…')
+    await tick(2500)
+    expect(toast()).toBeNull()
+    expectUnspent(MISSES[0])
+
+    // Impatient presses only say it again.
+    await press('Enter')
+    await press('Enter')
+    expect(toast()).toBe('Loading the word list…')
+    expect(live()).toBe('Loading the word list…')
+    expectUnspent(MISSES[0])
+
+    await arrives()
+    expect(saved().guesses).toEqual([MISSES[0]])
+    await tick(2000)
+    expect(live()).toContain('5 guesses left.')
+    expect(rowText(0)).toBe(MISSES[0])
+    expect(rowText(1)).toBe('')
+    expect(saved().guesses).toEqual([MISSES[0]])
+    expect(requests).toHaveLength(1)
+    await typeWord(MISSES[1])
+    expect(saved().guesses).toEqual(MISSES.slice(0, 2))
+  })
+
+  it('refuses a held guess that is not in the list, and keeps its letters', async () => {
+    await openPage()
+    await submit('QZXJV')
+    await arrives()
+    expect(toast()).toBe('Not a valid word!')
+    expect(live()).toBe('Not a valid word!')
+    expectUnspent('QZXJV')
+  })
+
+  it("never waits for the list with the day's answer", async () => {
+    await openPage()
+    await submit(ANSWER)
+    expect(saveResult).toHaveBeenCalledWith({ game: 'words', puzzleDate: TODAY, completed: true })
+    await fails()
+    await tick(2000)
+    expect(title()).toBe('🎉 Got it in 1!')
+  })
+
+  it('takes a held guess back when a letter is deleted', async () => {
+    await openPage()
+    await submit(MISSES[0])
+    await press('Backspace')
+    await arrives()
+    await tick(2000)
+    expectUnspent(MISSES[0].slice(0, -1))
+    await press(MISSES[0].at(-1))
+    await press('Enter')
+    expect(saved().guesses).toEqual([MISSES[0]])
+  })
+
+  it('says so when the list fails to load, spends nothing, and asks again on the next submit', async () => {
+    await openPage()
+    await submit(MISSES[0])
+    await fails()
+    expect(toast()).toBe(FAILED)
+    expect(live()).toBe(`${FAILED} No guess was used.`)
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith('Error loading the word list:', expect.any(Error))
+    expectUnspent(MISSES[0])
+
+    await press('Enter')
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
+    expectUnspent(MISSES[0])
+    await arrives(1)
+    expect(saved().guesses).toEqual([MISSES[0]])
+    expect(toast()).toBeNull() // the guess went through: nothing is still loading or failing
+  })
+
+  it('shows the failure for its full time, whatever message came just before it', async () => {
+    await openPage()
+    await submit(MISSES[0])
+    await press('Enter')
+    await tick(1700) // "Loading the word list…" has 100 ms left
+    await fails()
+    await tick(1500)
+    expect(toast()).toBe(FAILED)
+    await tick(2000)
+    expect(toast()).toBeNull()
+  })
+
+  it('keeps quiet about a list that failed before any guess, and asks again for one', async () => {
+    await openPage()
+    await fails()
+    expect(toast()).toBeNull()
+    expect(live()).toBe('')
+    await submit(MISSES[0])
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
+    await arrives(1)
+    expect(saved().guesses).toEqual([MISSES[0]])
+  })
+
+  it('drops a held guess with its board when the date changes', async () => {
+    await openPage()
+    await submit(MISSES[0])
+    await pickArchiveDay(PAST)
+    await arrives()
+    await tick(2000)
+    expect(rowText(0)).toBe('')
+    expect(live()).toBe('')
+    await pickArchiveDay(TODAY)
+    expect(rowText(0)).toBe('')
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it.each([['arrives', arrives], ['fails', fails]])('is safe to leave with a guess held, when the list then %s', async (_, settle) => {
+    await openPage()
+    await submit(MISSES[0])
+    unmount()
+    await settle()
+    await tick(2000)
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it('leaves focus in the Archive when a held guess ends the game behind it', async () => {
+    store({ v: 1, date: TODAY, sig: SIG, guesses: MISSES.slice(0, 5) })
+    await openPage()
+    await submit(MISSES[5])
+    await click(host.querySelector('button[aria-label="Archive"]'))
+    await tick(0)
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    await arrives()
+    await tick(3000)
+    expect(title()).toBe('So close!')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(live()).toContain(`The word was ${ANSWER}.`)
   })
 })
