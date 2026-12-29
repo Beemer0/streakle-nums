@@ -35,7 +35,10 @@ puzzles every day; signed-in players build streaks.
   Vitest loads `src/test-setup.js` (sets `IS_REACT_ACT_ENVIRONMENT`, so React
   reports state updates outside `act()` — keep stderr clean; a test that
   drives React outside `act()` on purpose turns it off meanwhile, as Mines'
-  `outsideAct` does) and skips `.claude/**` and `dist/**`. The checkers' flags are strict
+  `outsideAct` does) and skips `.claude/**` and `dist/**`. The config names
+  Vitest's `default` reporter: without it an AI agent's run hides what passing
+  tests print, so stderr looks clean when it isn't (missed that way once).
+  The checkers' flags are strict
   (`scripts/cli.mjs`): an unknown flag or a bad `--from`/`--to`/`--days`/
   `--dump` exits 2 before checking anything.
 - After a deploy, `bash scripts/check-deploy.sh` checks every route's status
@@ -225,7 +228,11 @@ puzzles every day; signed-in players build streaks.
   The page is shared too: each game passes `defineGridGame` its answers,
   scoring, art and wording and renders `GridGame` (`GridBoard` holds the
   play, `SearchPanel` the search, `checkpoint.js` the saved board,
-  `gridCss.js` the layout under the game's class prefix). A module in
+  `gridCss.js` the layout under the game's class prefix). A pick closes the
+  match list and shortens the page, so Submit, another cell or the footer's
+  link can come up under the finger: `SearchPanel` stops every press and click
+  on the page within 500 ms of a tap on a match (`isSecondTap` in `doubleTap.js`,
+  shared with `AdAsk`; never the keyboard's). A module in
   `src/grid/` must never import a game's answers, or all three pages load them
   (`GridGame.test.jsx`), and two names there must not differ only by case.
   Search (`src/grid/search.js`, `createNameSearch`, built once per page)
@@ -303,20 +310,21 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
-  - Octagon: rules copy (F104); `bout_order` is count + 1, so it can repeat
-    after a fight is deleted.
+  - Octagon: rules copy (F104).
   - Nums: almost every board has other arrangements that also satisfy its rows,
     columns and sums, but only the hidden one counts, and the how-to doesn't
     say so (see the Nums section).
   - A move in a tab left behind on the same day still overwrites the checkpoint
     in Words, Link, Nums, Weave and the grids (Scramble and Mines ask first, see
     Mines), so a finished board can reopen there; the saved result can't change.
-  - Grids: on some matches the second tap of a double tap presses the submit
-    button, since the list closes under the finger, and may spend a guess.
+  - Minor dependency updates (supabase-js, react and react-dom, plugin-react),
+    in a commit of their own; none was a security fix on 2026-12-29.
+  - `public/og-image.png` still has six game dots, not nine (no generator in
+    the repo).
   - Polish: back from an Archive replay, Scramble's clock waits for the next
     letter or hint (Mines restarts at once); Link #50's STORM is a pun on
     "Halle ___".
-  - Coverage measured 95.2 / 90.4 / 95.4 / 97.5 on 2026-12-29 (gate: 94 / 89 /
+  - Coverage measured 95.3 / 90.6 / 95.6 / 97.5 on 2026-12-29 (gate: 94 / 89 /
     94 / 96.5); `Mines.jsx` and `Bracket.jsx` have the most left.
 
 ## World Cup 2026 bracket pool (`/bracket`) — ARCHIVED 2026-10-20
@@ -676,21 +684,25 @@ block.
 ## Ads and consent
 Google ads are opt-in (owner's decision, 2026-12-28). `src/ads.js` is the only
 place the AdSense script comes from: it is added after the page's `load` event,
-and only if `localStorage['streakle-ads']` is `'yes'`. Never put the script
-back in `index.html` (`ads.test.js` fails).
+only if `localStorage['streakle-ads']` is `'yes'`, and only where ads may run
+(below). Never put the script back in `index.html` (`ads.test.js` fails).
 - `AdChoice.jsx`: `AdAsk` is the question, shown until answered, in French
   when the browser is. Home pins it to the bottom of the screen (sticky, so it
   takes its own room at the page's end); every other page has it in
-  `ShellFooter`, where it can't cover a game's controls. `AdSetting` is the
-  switch on `/privacy`. Turning ads off drops their first-party cookies and
+  `ShellFooter`, where it can't cover a game's controls, except `/privacy`
+  (`showAdAsk={false}`), which has `AdSetting`, the switch, instead. Turning ads off drops their first-party cookies and
   reloads every open tab they run in (also a page the Back button revives),
   because a running ad script can't be removed. Answering moves focus to the
   footer, never to a link: Words leaves Enter to a focused link. A tap within
   500 ms of one elsewhere is no answer (a double tap on a grid's match list
   could land on it).
-- Ads are not excluded from `/login` or the pool pages (owner's choice). Page
-  exclusions and Google's own consent message for the EEA, UK and Switzerland
-  are set in the AdSense dashboard.
+- Ads run only on the prerendered pages other than `/login` (`canRunAds` in
+  `ads.js`; owner's decision, 2026-12-29), so never on the pools or an unknown
+  address. Google's script also reads `document.referrer`, so a page opened from
+  one of those has none either, nor does one still holding sign-in's `?code=` or
+  a `#access_token`.
+  The choice made there is remembered. Google's own consent message for the EEA,
+  UK and Switzerland is set in the AdSense dashboard.
 - `Privacy.jsx` says what the site really collects, in English and French
   (`Privacy.test.jsx` holds the two in step). A new service, cookie or stored
   field changes both languages and the date. Law 25 needs the title and contact
