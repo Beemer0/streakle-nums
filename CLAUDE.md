@@ -298,8 +298,6 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     name → Streakle (F314).
   - AdSense dashboard: Google's own consent message for the EEA, UK and
     Switzerland (see "Ads and consent").
-  - Confirm the privacy page's age line, "13 and over, or 14 and over in
-    Quebec" (live since 2026-12-29; the Quebec part was not the owner's wording).
   - A "misaligned Mines board" report (2026-11-06) didn't reproduce on
     current browsers; the only failure found is browsers without
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
@@ -696,4 +694,6 @@ back in `index.html` (`ads.test.js` fails).
 - `Privacy.jsx` says what the site really collects, in English and French
   (`Privacy.test.jsx` holds the two in step). A new service, cookie or stored
   field changes both languages and the date. Law 25 needs the title and contact
-  of the person in charge there: "Owner of Streakle" and the owner's email.
+  of the person in charge there: "Owner of Streakle" and the owner's email. Its
+  age line, "13 and over, or 14 and over in Quebec", is the owner's decision
+  (2026-12-29).
