@@ -41,7 +41,7 @@ vi.mock('./supabase', () => ({
         ? { data: null, error: archiveError }
         : { data: rows, error: null }
       const chain = { then: (resolve, reject) => Promise.resolve(result).then(resolve, reject) }
-      for (const m of ['select', 'eq']) chain[m] = () => chain
+      for (const m of ['select', 'eq', 'order', 'range']) chain[m] = () => chain
       return chain
     },
   },
@@ -271,9 +271,14 @@ describe('Home', () => {
   const poolLink = () => [...host.querySelectorAll('a')].find(a => ['/bracket', '/octagon', '/pools'].includes(a.getAttribute('href')))
 
   it('shows no pool link to members or guests', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     memberOf = { wc2026: true, octagon: true }
     await render(newUser(), <Home />)
     expect(poolLink()).toBeUndefined()
+    // Home really read the member's results: a call the mock lacks would only
+    // be logged, and the page would look the same.
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
     act(() => root.unmount()); host.remove()
     await render(null, <Home />)
     expect(poolLink()).toBeUndefined()

@@ -25,6 +25,9 @@ export default defineConfig({
     // .claude holds session worktrees: whole copies of the repo and its tests.
     exclude: [...configDefaults.exclude, '.claude/**', 'dist/**'],
     setupFiles: ['./src/test-setup.js'],
+    // Named, because Vitest gives an AI coding agent a reporter that hides what
+    // passing tests print, and stderr has to stay clean whoever runs it.
+    reporters: ['default'],
     // The slowest DOM tests take ~2 s on a desktop; the 5 s default timed them
     // out on a busy machine, and the deploy gate runs on Vercel's builders.
     testTimeout: 15000,
