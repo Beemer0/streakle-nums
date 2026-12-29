@@ -2,9 +2,9 @@ import { useRef } from 'react'
 import { supabase } from '../supabase'
 import { attempt } from './request'
 import { fightLabel } from './format'
+import { isFinish } from './scoring'
 
 const SAVE_FAILED = 'Could not save — the event may have started'
-const isFinish = (method) => method === 'ko' || method === 'sub'
 
 /**
  * The viewer's pick writes (server-checked by RLS: event not started, fight

@@ -10,7 +10,8 @@ export const POINTS = { winner: 10, method: 5, round: 5, underdog: 5 }
 
 export const METHOD_LABELS = { ko: 'KO/TKO', sub: 'Submission', dec: 'Decision' }
 
-const FINISHES = new Set(['ko', 'sub'])
+/** The methods that end a fight early, so the only ones with a round. */
+export const isFinish = (method) => method === 'ko' || method === 'sub'
 
 // One pick on one fight → breakdown, or null when the fight contributes
 // nothing (missing, scratched, or not graded yet).
@@ -23,7 +24,7 @@ export function scoreFight(pick, fight) {
   const winnerHit = pick.winner === fight.winner
   const methodHit = winnerHit && !!pick.method && pick.method === fight.method
   const roundHit = winnerHit && pick.round != null
-    && FINISHES.has(fight.method) && pick.round === fight.end_round
+    && isFinish(fight.method) && pick.round === fight.end_round
   const underdogHit = winnerHit && !!fight.favorite && pick.winner !== fight.favorite
   let points = (winnerHit ? POINTS.winner : 0)
     + (methodHit ? POINTS.method : 0)

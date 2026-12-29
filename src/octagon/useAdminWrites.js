@@ -37,7 +37,9 @@ export function useAdminWrites({ getPool, changeRows, trackWrite, onWrite, showF
   }
 
   const addFight = async (event, fields) => {
-    const bout_order = getPool().fights.filter(f => f.event_id === event.id).length + 1
+    // Below the last fight, not the number of fights: deletes leave gaps.
+    const taken = getPool().fights.filter(f => f.event_id === event.id).map(f => f.bout_order)
+    const bout_order = Math.max(0, ...taken) + 1
     const added = await write('Add', () => supabase.from('fights')
       .insert({ event_id: event.id, bout_order, ...fields }).select().single())
     if (added) changeRows('fights', fights => [...fights, added])

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import FightPicks from './FightPicks'
-import { METHOD_LABELS, POINTS } from './scoring'
+import { METHOD_LABELS, POINTS, isFinish } from './scoring'
 import { boutLabel, fightLabel } from './format'
 import { GOLD, CARD, BORDER, INK, MUTED, GREEN, RED } from './styles'
 
@@ -49,7 +49,6 @@ function Chip({ isOn, onClick, children }) {
 // What a picked fight adds before the start: method, round and the Lock.
 function PickExtras({ fight: f, mine, actions }) {
   const uid = useId()
-  const isFinish = mine.method === 'ko' || mine.method === 'sub'
   return (
     <div onClick={e => e.stopPropagation()} style={{ marginTop: 10 }}>
       <div role="group" aria-labelledby={`${uid}-method`} className="oc-chips" style={{ alignItems: 'center' }}>
@@ -58,7 +57,7 @@ function PickExtras({ fight: f, mine, actions }) {
           <Chip key={m} isOn={mine.method === m} onClick={() => actions.pickMethod(f, m)}>{METHOD_LABELS[m]}</Chip>
         ))}
       </div>
-      {isFinish && (
+      {isFinish(mine.method) && (
         <div role="group" aria-labelledby={`${uid}-round`} className="oc-chips" style={{ alignItems: 'center', marginTop: 6 }}>
           <span id={`${uid}-round`} style={{ fontSize: 11, color: MUTED, marginRight: 2 }}>Round +{POINTS.round}</span>
           {Array.from({ length: f.rounds }, (_, i) => i + 1).map(r => (
@@ -108,7 +107,7 @@ function ResultLine({ fight: f }) {
     <span style={{ color: GREEN }}>
       ✓ {f.winner === 'a' ? f.fighter_a : f.fighter_b}
       {f.method && <span style={{ color: INK }}> · {METHOD_LABELS[f.method]}</span>}
-      {f.end_round && (f.method === 'ko' || f.method === 'sub') && <span style={{ color: INK }}> · R{f.end_round}</span>}
+      {f.end_round && isFinish(f.method) && <span style={{ color: INK }}> · R{f.end_round}</span>}
     </span>
   )
 }

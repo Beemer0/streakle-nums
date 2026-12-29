@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import FightFields from './FightFields'
 import { SmallButton } from './AdminControls'
 import { readFightForm, toFightForm } from './fightForm'
-import { METHOD_LABELS } from './scoring'
+import { METHOD_LABELS, isFinish } from './scoring'
 import { boutLabel, fightLabel } from './format'
 import { GOLD, CARD, BORDER, INK, MUTED } from './styles'
 
@@ -39,17 +39,18 @@ function EditFight({ fight: f, onSave, onClose, showFlash }) {
 // Winner, then (for a decided fight) method, then (for a finish) round. A
 // second tap on any of them takes it back.
 function GradeButtons({ fight: f, onUpdate }) {
-  const isFinish = f.method === 'ko' || f.method === 'sub'
   const isDecided = f.winner === 'a' || f.winner === 'b'
 
   const setWinner = (winner) => {
     if (f.winner === winner) onUpdate(NO_RESULT)
     else onUpdate(winner === 'a' || winner === 'b' ? { winner } : { ...NO_RESULT, winner })
   }
-  const setMethod = (method) => onUpdate({
-    method: f.method === method ? null : method,
-    end_round: method === 'dec' ? null : f.end_round,
-  })
+  // Only a finish keeps its round: the round buttons go with it, so one left
+  // behind could be neither seen nor cleared.
+  const setMethod = (method) => {
+    const next = f.method === method ? null : method
+    onUpdate({ method: next, end_round: isFinish(next) ? f.end_round : null })
+  }
   const winners = [['a', f.fighter_a, `Winner: ${f.fighter_a}`], ['b', f.fighter_b, `Winner: ${f.fighter_b}`], ['draw', 'Draw'], ['nc', 'NC', 'NC (no contest)']]
 
   return (
@@ -68,7 +69,7 @@ function GradeButtons({ fight: f, onUpdate }) {
           {['ko', 'sub', 'dec'].map(m => (
             <SmallButton key={m} label={`Method: ${METHOD_LABELS[m]}`} isPressed={f.method === m} onClick={() => setMethod(m)}>{METHOD_LABELS[m]}</SmallButton>
           ))}
-          {isFinish && (
+          {isFinish(f.method) && (
             <>
               <span style={{ fontSize: 11, color: MUTED, marginLeft: 6 }}>Round</span>
               {Array.from({ length: f.rounds }, (_, i) => i + 1).map(r => (

@@ -1,5 +1,5 @@
 import Avatar from './Avatar'
-import { METHOD_LABELS } from './scoring'
+import { METHOD_LABELS, isFinish } from './scoring'
 import { fightLabel } from './format'
 import { GOLD, BORDER, INK, MUTED, GREEN, RED } from './styles'
 
@@ -14,7 +14,7 @@ const heard = (hit) => <span className="sr-only">{hit ? ', correct' : ', wrong'}
 // needs a decision or a finish's round.
 const methodDecided = (f, winnerHit) => !winnerHit || f.method != null
 const roundDecided = (f, winnerHit) => !winnerHit || f.method === 'dec'
-  || ((f.method === 'ko' || f.method === 'sub') && f.end_round != null)
+  || (isFinish(f.method) && f.end_round != null)
 
 // One player's pick. `result` is its score once the fight has a winner; a
 // draw or no contest gives nobody one, so its picks carry no verdict.

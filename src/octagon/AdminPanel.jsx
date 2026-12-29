@@ -94,7 +94,7 @@ export default function AdminPanel({ pool, event, fights, hasStarted, onSelect, 
           {fights.map(f => (
             <AdminFight key={f.id} fight={f} onUpdate={writes.updateFight} onDelete={writes.deleteFight} showFlash={showFlash} {...confirm} />
           ))}
-          <AssistedGrading event={event} fights={fights} hasStarted={hasStarted} onUpdateFight={writes.updateFight} showFlash={showFlash} />
+          <AssistedGrading key={event.id} event={event} fights={fights} hasStarted={hasStarted} onUpdateFight={writes.updateFight} showFlash={showFlash} />
         </>
       )}
     </div>

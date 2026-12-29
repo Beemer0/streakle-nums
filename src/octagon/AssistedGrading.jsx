@@ -1,11 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchResults, parsePasted, matchFights } from './wiki'
-import { METHOD_LABELS } from './scoring'
+import { METHOD_LABELS, isFinish } from './scoring'
 import { fightLabel } from './format'
 import { AdminCard, SmallButton } from './AdminControls'
 import { BORDER, INK, MUTED, adminField } from './styles'
-
-const isFinish = (method) => method === 'ko' || method === 'sub'
 
 function proposalLabel(p, f) {
   if (!p.winner) return 'unclear — grade by hand'
@@ -16,11 +14,11 @@ function proposalLabel(p, f) {
   return `${p.winner === 'a' ? f.fighter_a : f.fighter_b}${method}${round}`
 }
 
-// What a proposal records. A decision has no round to record, as when it is
+// What a proposal records. Only a finish has a round to record, as when it is
 // graded by hand; a draw or no contest has no method either.
 function toResult({ winner, method, end_round }) {
   if (winner === 'draw' || winner === 'nc') return { winner, method: null, end_round: null }
-  return { winner, method, end_round: method === 'dec' ? null : end_round }
+  return { winner, method, end_round: isFinish(method) ? end_round : null }
 }
 
 function Proposal({ proposal: p, fight: f, onApply }) {
@@ -38,13 +36,20 @@ function Proposal({ proposal: p, fight: f, onApply }) {
 }
 
 // Proposes results from the event's Wikipedia page (or its pasted table) for
-// the admin to apply. Shown once a card has started; it stays mounted before
-// that, so switching events keeps what was pasted.
+// the admin to apply. Shown once a card has started. AdminPanel keys it by
+// event, so each one starts with no proposals and an empty paste box.
 export default function AssistedGrading({ event, fights, hasStarted, onUpdateFight, showFlash }) {
   const [proposals, setProposals] = useState([])
   const [isFetching, setIsFetching] = useState(false)
   const [isPasteOpen, setIsPasteOpen] = useState(false)
   const [pasted, setPasted] = useState('')
+  // The page's flash outlives this card: a fetch that lands once the admin has
+  // moved to another event has nothing to say there.
+  const isShown = useRef(false)
+  useEffect(() => {
+    isShown.current = true
+    return () => { isShown.current = false }
+  }, [])
 
   if (!hasStarted || fights.length === 0) return null
 
@@ -58,9 +63,12 @@ export default function AssistedGrading({ event, fights, hasStarted, onUpdateFig
     if (isFetching) return
     setIsFetching(true)
     try {
-      propose(await fetchResults(event.wiki_slug), 'No fights matched the Wikipedia results')
+      const rows = await fetchResults(event.wiki_slug)
+      if (!isShown.current) return
+      propose(rows, 'No fights matched the Wikipedia results')
     } catch (error) {
       console.error('Error reading Wikipedia:', error)
+      if (!isShown.current) return
       showFlash('Wikipedia fetch failed — try the paste fallback')
       setIsPasteOpen(true)
     }

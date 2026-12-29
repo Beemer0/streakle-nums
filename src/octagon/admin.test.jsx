@@ -128,6 +128,30 @@ describe('fights', () => {
     expect(text()).not.toContain('Topuria')
   })
 
+  it('take the place under the last one, even after a fight above it is deleted', async () => {
+    await openAdmin({
+      fights: [1, 2, 3].map(n => fight({ id: 10 + n, bout_order: n, fighter_a: `Red ${n}`, fighter_b: `Blue ${n}` })),
+    })
+    const add = async (a, b) => {
+      await type(field('Fighter A'), a)
+      await type(field('Fighter B'), b)
+      await click(button('Add fight'))
+    }
+    await click(button('Delete Red 2 vs Blue 2'))
+    await click(button('Sure? Delete Red 2 vs Blue 2'))
+    await add('Jones', 'Aspinall')
+    // Counting the fights left would make it a second "Bout 3".
+    expect(db.tables.fights.map(f => [f.fighter_a, f.bout_order])).toEqual([['Red 1', 1], ['Red 3', 3], ['Jones', 4]])
+
+    // On an empty card the first one is the main event.
+    for (const name of ['Red 1 vs Blue 1', 'Red 3 vs Blue 3', 'Jones vs Aspinall']) {
+      await click(button(`Delete ${name}`))
+      await click(button(`Sure? Delete ${name}`))
+    }
+    await add('Pereira', 'Ankalaev')
+    expect(db.tables.fights.map(f => f.bout_order)).toEqual([1])
+  })
+
   it('are graded a tap at a time, and scratched', async () => {
     await openAdmin({ events: [STARTED] })
     await click(button('Winner: Topuria'))
@@ -155,6 +179,29 @@ describe('fights', () => {
     await click(button('Scratch'))
     expect(isPressed(button('Scratch'))).toBe(true)
     expect(button('Winner: Pimblett')).toBeUndefined()
+  })
+
+  it.each(['KO/TKO', 'Submission'])('lose their round when the %s it belongs to is taken back', async (method) => {
+    await openAdmin({ events: [STARTED] })
+    await click(button('Winner: Topuria'))
+    await click(button(`Method: ${method}`))
+    await click(button('Ended in round 5'))
+    await click(button(`Method: ${method}`))
+    expect(storedFight()).toMatchObject({ winner: 'a', method: null, end_round: null })
+
+    // With the round buttons gone, a round left behind could not be seen or
+    // cleared, and would stop the fight becoming a three-rounder.
+    await click(button(EDIT))
+    const form = group('Edit Topuria vs Pimblett')
+    await click(button('3 rounds', form))
+    await click(button('Save', form))
+    expect(storedFight().rounds).toBe(3)
+  })
+
+  it('keep their round when one finish is corrected to the other', async () => {
+    await openAdmin({ events: [STARTED], fights: [fight({ winner: 'a', method: 'ko', end_round: 2 })] })
+    await click(button('Method: Submission'))
+    expect(storedFight()).toMatchObject({ method: 'sub', end_round: 2 })
   })
 })
 
@@ -336,6 +383,13 @@ describe('assisted grading', () => {
     expect(storedFight(11).winner).toBeNull()
   })
 
+  it('records no round for a win it can\'t name the method of', async () => {
+    await openAdmin({ events: [STARTED], fights: CARD })
+    await paste('Lightweight\tIlia Topuria\tdef.\tPaddy Pimblett\tDQ (illegal knee)\t2\t3:10')
+    await click(button('Apply: Paddy Pimblett vs Ilia Topuria'))
+    expect(storedFight()).toMatchObject({ winner: 'b', method: null, end_round: null })
+  })
+
   it('explains a result that doesn\'t fit the fight\'s rounds', async () => {
     await openAdmin({ events: [STARTED], fights: CARD })
     await paste(PASTED.replace('\t2\t', '\t4\t'))
@@ -371,5 +425,44 @@ describe('assisted grading', () => {
     slow.resolve({ ok: true, text: async () => '' })
     await settle()
     expect(button(PROPOSE)).toBeDefined()
+  })
+
+  describe('on another event', () => {
+    const TWO_CARDS = {
+      events: [STARTED, { ...STARTED, id: 2, name: 'UFC 1000', wiki_slug: 'UFC_1000' }],
+      fights: [...CARD, fight({ id: 20, event_id: 2, fighter_a: 'Jones', fighter_b: 'Miocic' })],
+    }
+    const show = (name) => click([...group('Events').querySelectorAll('button')].find(b => b.textContent.startsWith(name)))
+
+    it('starts afresh: no proposals or pasted text from the last one', async () => {
+      await openAdmin(TWO_CARDS)
+      await show('UFC 999')
+      await paste(PASTED)
+      expect(button('Apply all')).toBeDefined()
+
+      await show('UFC 1000')
+      expect(text()).toContain('Add fight · UFC 1000')
+      expect(text()).toContain('Assisted grading')
+      expect(button('Apply all')).toBeUndefined()
+      expect(field('Pasted results table')).toBeNull()
+      await click(button('Paste the results table'))
+      expect(field('Pasted results table').value).toBe('')
+    })
+
+    it.each([
+      ['finds nothing', { ok: true, text: async () => '' }],
+      ['fails', { ok: false, status: 404, text: async () => '' }],
+    ])('says nothing about the last one\'s Wikipedia page when its fetch %s late', async (_, answer) => {
+      const slow = deferred()
+      vi.spyOn(globalThis, 'fetch').mockReturnValue(slow.promise)
+      await openAdmin(TWO_CARDS)
+      await show('UFC 999')
+      await click(button(PROPOSE))
+      await show('UFC 1000')
+      slow.resolve(answer)
+      await settle()
+      expect(flash()).toBe('')
+      expect(field('Pasted results table')).toBeNull()
+    })
   })
 })
