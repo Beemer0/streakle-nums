@@ -9,96 +9,20 @@ import { useBoardDate } from './useBoardDate';
 import { useAnnouncer } from './useAnnouncer';
 import { useSeo, PAGE_SEO } from './seo';
 import { slotHoldsLaterDay } from './checkpointSlot';
-
-const isActive = (r, c) => r % 2 === 0 || c % 2 === 0;
-
-function mulberry32(seed) {
-  return function() {
-    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-
-function seededShuffle(arr, rng) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-function generateSolution(rng) {
-  const base = [1,2,3,4,5,6,7];
-  const latin = Array.from({length:7}, (_,i) => {
-    const r = [...base];
-    for (let k = 0; k < i*2%7; k++) r.push(r.shift());
-    return r;
-  });
-  const rp = seededShuffle([0,1,2,3,4,5,6], rng);
-  const cp = seededShuffle([0,1,2,3,4,5,6], rng);
-  return Array.from({length:7}, (_,r) => Array.from({length:7}, (_,c) => latin[rp[r]][cp[c]]));
-}
-
-function computeClues(sol) {
-  const cl = {};
-  for (let r = 1; r < 7; r += 2) for (let c = 1; c < 7; c += 2) {
-    const nb = [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([nr,nc]) => nr>=0&&nr<7&&nc>=0&&nc<7&&isActive(nr,nc));
-    cl[`${r},${c}`] = { sum: nb.reduce((s,[nr,nc]) => s + sol[nr][nc], 0) };
-  }
-  return cl;
-}
-
-function scramble(sol, rng) {
-  const flat = [];
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (isActive(r,c)) flat.push([r,c]);
-  const g = sol.map(r => [...r]);
-  for (let sw = 0; sw < 30;) {
-    const i = Math.floor(rng() * flat.length), j = Math.floor(rng() * flat.length);
-    if (i !== j) {
-      const [r1,c1]=flat[i],[r2,c2]=flat[j];
-      const t=g[r1][c1]; g[r1][c1]=g[r2][c2]; g[r2][c2]=t; sw++;
-    }
-  }
-  return g;
-}
+import { NUMS_CUTOVER, SPARE_SWAPS, generatePuzzle, isActive, isSolved, sameTiles, swapTiles } from './nums/engine';
 
 const CHECKPOINT_KEY = 'streakle-nums';
-// Swaps a day's board comes with; each one left at the solve is a star, and
-// past it the count runs on as "over budget".
-const SWAP_BUDGET = 20;
-
-// Same 7×7 shape as the day's scramble, the same (hidden) inactive cells, and
-// the same numbers in the active cells, in any order.
-function sameTiles(board, start) {
-  if (!Array.isArray(board) || board.length !== 7) return false;
-  for (let r = 0; r < 7; r++) {
-    if (!Array.isArray(board[r]) || board[r].length !== 7) return false;
-    for (let c = 0; c < 7; c++) {
-      if (!Number.isInteger(board[r][c])) return false;
-      if (!isActive(r,c) && board[r][c] !== start[r][c]) return false;
-    }
-  }
-  const tally = b => {
-    const t = [];
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (isActive(r,c)) t.push(b[r][c]);
-    return t.sort((x, y) => x - y).join(',');
-  };
-  return tally(board) === tally(start);
-}
 
 // ── Today's checkpoint: the board and swaps left (negative = over budget), so
 // a reload can never refund a swap or unsolve a puzzle. Archive replays never
 // touch it.
-function readCheckpoint(date, start) {
+function readCheckpoint(date, { start, budget }) {
   try {
     const raw = localStorage.getItem(CHECKPOINT_KEY);
     if (!raw) return null;
     const cp = JSON.parse(raw);
     if (!cp || cp.v !== 1 || cp.date !== date || !sameTiles(cp.board, start)) return null;
-    if (!Number.isInteger(cp.swaps) || cp.swaps > SWAP_BUDGET) return null;
+    if (!Number.isInteger(cp.swaps) || cp.swaps > budget) return null;
     return { board: cp.board, swaps: cp.swaps };
   } catch { return null; }
 }
@@ -119,8 +43,10 @@ function formatDate(dateStr) {
   return d.toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' });
 }
 
-function buildShareText(swaps, solved, dateStr) {
-  const used = SWAP_BUDGET - swaps;
+// `swaps` = the swaps left of the day's budget; past it the count runs on
+// below zero as "over budget". Each one left at the solve is a star.
+function buildShareText(swaps, budget, solved, dateStr) {
+  const used = budget - swaps;
   const over = swaps < 0;
   const header = `NUMS by Streakle 🔥 — ${formatDate(dateStr)}`;
   const result = solved
@@ -143,7 +69,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const cellName = (r, c) => `row ${r + 1}, column ${c + 1}`;
 const capital = t => t[0].toUpperCase() + t.slice(1);
 const budgetText = s => s >= 0 ? `${plural(s, 'swap')} left` : `${plural(-s, 'swap')} over budget`;
-const solvedText = s => `Solved in ${plural(SWAP_BUDGET - s, 'swap')}, ${s >= 0 ? `${s} to spare` : `${-s} over budget`}.`;
+const solvedText = (s, budget) => `Solved in ${plural(budget - s, 'swap')}, ${s >= 0 ? `${s} to spare` : `${-s} over budget`}.`;
 
 // Cell size follows the viewport: 54px on roomy screens, 44px on phones,
 // shrinking further only when 7 cells wouldn't otherwise fit.
@@ -178,12 +104,15 @@ export default function App() {
   useSeo(PAGE_SEO.nums)
   const [showArchive, setShowArchive] = useState(false)
   const { seedDate, isToday, boardKey, selectDate } = useBoardDate()
+  const puzzle = useMemo(() => generatePuzzle(seedDate), [seedDate])
+  // From the cutover each board has a budget of its own, so say what it is.
+  const budgetSource = seedDate < NUMS_CUTOVER ? '' : `: the fewest this board can be solved in, plus ${SPARE_SWAPS}`
   const howTo = (
     <>
       Rearrange numbers so every <b>row</b> and <b>column</b> contains <b>1–7</b> once each.<br/><br/>
       <b>Tap</b> a cell to select then tap another to swap — or <b>drag</b> a tile directly onto another. 🟢 Green = correct position.<br/><br/>
       Circles show the <b>sum</b> of the 4 surrounding numbers — use them as clues!<br/><br/>
-      You start with {SWAP_BUDGET} swaps. Going over counts against you — but you can always finish!<br/>
+      You start with {puzzle.budget} swaps{budgetSource}. Going over counts against you — but you can always finish!<br/>
       <span style={{ color: 'var(--muted)' }}>Keyboard: arrow keys move, Enter selects and swaps, Esc clears the selection.</span>
     </>
   )
@@ -195,7 +124,7 @@ export default function App() {
 
 
       {/* Keyed by date: picking a puzzle in the Archive starts a fresh board. */}
-      <NumsBoard key={boardKey} seedDate={seedDate} isToday={isToday} />
+      <NumsBoard key={boardKey} puzzle={puzzle} seedDate={seedDate} isToday={isToday} />
 
 
       {showArchive && (
@@ -210,18 +139,13 @@ export default function App() {
 }
 
 // isToday: the live board, not an Archive replay (replays never save).
-function NumsBoard({ seedDate, isToday }) {
+function NumsBoard({ puzzle, seedDate, isToday }) {
   const CS = useCellSize(), TOTAL = CS + GAP;
-  const pz = useMemo(() => {
-    const seed = parseInt(seedDate.replace(/-/g, ''))
-    const rng = mulberry32(seed)
-    const sol = generateSolution(rng)
-    return { sol, cl: computeClues(sol), sc: scramble(sol, rng) }
-  }, [seedDate])
+  const { solution, clues, start, budget } = puzzle;
 
   // Today's board resumes from its checkpoint; a replay always starts fresh.
   const [initial] = useState(() =>
-    (isToday && readCheckpoint(seedDate, pz.sc)) || { board: pz.sc.map(r => [...r]), swaps: SWAP_BUDGET });
+    (isToday && readCheckpoint(seedDate, puzzle)) || { board: start, swaps: budget });
   const [board, setBoard] = useState(initial.board);
   const [sel, setSel] = useState(null);
   const [swaps, setSwaps] = useState(initial.swaps);
@@ -238,19 +162,24 @@ function NumsBoard({ seedDate, isToday }) {
   const statusId = useId();
   const resultRef = useRef(null);
   const wasSolved = useRef(null);
+  const timeouts = useRef([]);
+
+  // A swap still in the air when the board goes away (another day picked in
+  // the Archive, say) is dropped, as a reload drops it: it never landed, so
+  // neither the board nor the count in the checkpoint has it.
+  useEffect(() => {
+    const t = timeouts;
+    return () => { t.current.forEach(clearTimeout); t.current = []; };
+  }, []);
+  const pushTimeout = (fn, ms) => { timeouts.current.push(setTimeout(fn, ms)); };
 
   const triggerCellAnim = (keys, name, dur=500) => {
     setCellAnim(a => { const n={...a}; keys.forEach(k=>n[k]=name); return n; });
-    setTimeout(() => setCellAnim(a => { const n={...a}; keys.forEach(k=>delete n[k]); return n; }), dur);
+    pushTimeout(() => setCellAnim(a => { const n={...a}; keys.forEach(k=>delete n[k]); return n; }), dur);
   };
 
-  const isSolved = b => {
-    for (let r=0;r<7;r++) for (let c=0;c<7;c++)
-      if (isActive(r,c) && b[r][c]!==pz.sol[r][c]) return false;
-    return true;
-  };
-  const solved = isSolved(board);
-  const isLocked = (r, c) => board[r][c] === pz.sol[r][c];
+  const solved = isSolved(board, solution);
+  const isLocked = (r, c) => board[r][c] === solution[r][c];
 
   // A live solve moves focus to the result, so keyboard and screen-reader
   // users land on Share / Next (not on a reload of a solved board).
@@ -278,14 +207,13 @@ function NumsBoard({ seedDate, isToday }) {
       size:5+Math.random()*8
     }));
     setConfetti(items);
-    setTimeout(()=>setConfetti([]),1600);
+    pushTimeout(()=>setConfetti([]),1600);
   };
 
-  const tileDesc = (b, r, c) => `${b[r][c]}${b[r][c] === pz.sol[r][c] ? ', correct' : ''}`;
+  const tileDesc = (b, r, c) => `${b[r][c]}${b[r][c] === solution[r][c] ? ', correct' : ''}`;
 
   const landSwap = (r1, c1, r2, c2) => {
-    const nb = board.map(row=>[...row]);
-    const tmp=nb[r1][c1]; nb[r1][c1]=nb[r2][c2]; nb[r2][c2]=tmp;
+    const nb = swapTiles(board, [r1,c1], [r2,c2]);
     const newSwaps = swaps - 1;
     setBoard(nb);
     setFlyingTiles([]);
@@ -294,14 +222,14 @@ function NumsBoard({ seedDate, isToday }) {
 
     const corrKeys=[];
     [[r1,c1],[r2,c2]].forEach(([cr,cc])=>{
-      if (nb[cr][cc]===pz.sol[cr][cc]) corrKeys.push(`${cr},${cc}`);
+      if (nb[cr][cc]===solution[cr][cc]) corrKeys.push(`${cr},${cc}`);
     });
     if (corrKeys.length) triggerCellAnim(corrKeys,'correctPulse',600);
 
-    if (isSolved(nb)) {
-      if (isToday) saveResult({ game: 'nums', puzzleDate: seedDate, completed: true, swaps_used: SWAP_BUDGET - newSwaps });
-      setTimeout(()=>{ spawnConfetti(); setStarsAnim(true); },100);
-      announce(solvedText(newSwaps));
+    if (isSolved(nb, solution)) {
+      if (isToday) saveResult({ game: 'nums', puzzleDate: seedDate, completed: true, swaps_used: budget - newSwaps });
+      pushTimeout(()=>{ spawnConfetti(); setStarsAnim(true); },100);
+      announce(solvedText(newSwaps, budget));
     } else {
       announce(`Swapped. ${capital(cellName(r1,c1))} is now ${tileDesc(nb,r1,c1)}; ${cellName(r2,c2)} is now ${tileDesc(nb,r2,c2)}. ${budgetText(newSwaps)}.`);
     }
@@ -329,7 +257,7 @@ function NumsBoard({ seedDate, isToday }) {
       {id:`${r2},${c2}`, num:board[r2][c2], fr:r2, fc:c2, tr:r1, tc:c1},
     ]);
     setSwapping(true);
-    setTimeout(() => landSwap(r1, c1, r2, c2), SWAP_MS);
+    pushTimeout(() => landSwap(r1, c1, r2, c2), SWAP_MS);
   };
 
   // Click (or Enter / Space) to select, then again on another tile to swap.
@@ -394,7 +322,7 @@ function NumsBoard({ seedDate, isToday }) {
   // Drag handlers
   const handleDragStart = (e, r, c) => {
     if (!isActive(r,c) || swapping) return;
-    const isCorr = board[r][c] === pz.sol[r][c];
+    const isCorr = board[r][c] === solution[r][c];
     if (isCorr) { e.preventDefault(); return; } // locked
     setDragging([r,c]);
     setSel(null);
@@ -413,6 +341,7 @@ function NumsBoard({ seedDate, isToday }) {
     });
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, CS/2, CS/2);
+    // Not one of the board's own timers: it must run even if the board goes.
     setTimeout(() => document.body.removeChild(ghost), 0);
   };
 
@@ -436,7 +365,7 @@ function NumsBoard({ seedDate, isToday }) {
   const handleDrop = (e, r, c) => {
     e.preventDefault();
     if (!dragging || !isActive(r,c)) { setDragging(null); setDragOver(null); return; }
-    const isCorr = board[r][c] === pz.sol[r][c];
+    const isCorr = board[r][c] === solution[r][c];
     if (isCorr) { setDragging(null); setDragOver(null); return; } // can't drop on locked cell
     const [dr, dc] = dragging;
     if (dr===r && dc===c) { setDragging(null); setDragOver(null); return; }
@@ -445,7 +374,7 @@ function NumsBoard({ seedDate, isToday }) {
 
   const handleDragEnd = () => { setDragging(null); setDragOver(null); };
 
-  const shareText = () => buildShareText(swaps, solved, seedDate);
+  const shareText = () => buildShareText(swaps, budget, solved, seedDate);
 
   const gSize = 7*TOTAL - GAP;
   const starCount = Math.max(0, swaps);
@@ -459,13 +388,13 @@ function NumsBoard({ seedDate, isToday }) {
     const isDragging = dragging&&dragging[0]===r&&dragging[1]===c;
     const isDragOver = dragOver&&dragOver[0]===r&&dragOver[1]===c;
     const isFlying = flyingTiles.some(f=>f.fr===r&&f.fc===c);
-    const isCorr = board[r][c]===pz.sol[r][c];
+    const isCorr = board[r][c]===solution[r][c];
     const an = cellAnim[key];
     const tabIndex = idx===focusIdx ? 0 : -1;
 
     if (!isActive(r,c)) {
       // Every inactive cell (odd row, odd column) is a clue circle.
-      const sum = pz.cl[key]?.sum;
+      const { sum } = clues[key];
       return (
         <div key={key}
           role="gridcell" data-idx={idx} tabIndex={tabIndex} className="nm-cell"
@@ -534,7 +463,7 @@ function NumsBoard({ seedDate, isToday }) {
       ))}
 
       <div id={statusId} style={{marginBottom:14,fontSize:15,fontWeight:600,transition:'color 0.4s',
-        color: solved?'var(--success)': swaps<0?'var(--danger)': swaps<=5?'var(--gold)':'var(--gold)'}}>
+        color: solved?'var(--success)': swaps<0?'var(--danger)':'var(--gold)'}}>
         {solved
           ? swaps>=0 ? `Solved with ${swaps} swap${swaps!==1?'s':''} to spare!` : `Solved — ${Math.abs(swaps)} over budget`
           : swaps>=0 ? `${swaps} swap${swaps!==1?'s':''} remaining`
@@ -559,7 +488,7 @@ function NumsBoard({ seedDate, isToday }) {
             </div>
           )}
           <div className="rc-detail">
-            {SWAP_BUDGET-swaps} swap{SWAP_BUDGET-swaps!==1?'s':''} used{swaps<0?` (${Math.abs(swaps)} over budget)`:''}
+            {budget-swaps} swap{budget-swaps!==1?'s':''} used{swaps<0?` (${Math.abs(swaps)} over budget)`:''}
           </div>
         </ResultCard>
       )}

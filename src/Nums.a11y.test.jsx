@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from './AuthContext'
+import { ACTIVE, generatePuzzle, swapTiles } from './nums/engine.js'
 
 const { saveResult } = vi.hoisted(() => ({ saveResult: vi.fn() }))
 vi.mock('./saveResult', () => ({ saveResult }))
@@ -28,19 +28,11 @@ if (!Element.prototype.animate) Element.prototype.animate = () => ({ cancel() {}
 
 const { default: NumsGame } = await import('./Nums.jsx')
 
-// Rebuild a day's puzzle with the page's own generator, read from its source.
-// (A variable path: Vite rewrites a literal new URL('./x', import.meta.url).)
-const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
-const src = source('./Nums.jsx')
-const genSrc = src.slice(src.indexOf('const isActive'), src.indexOf('function formatDate('))
-const gen = new Function(`${genSrc}\nreturn { isActive, mulberry32, generateSolution, computeClues, scramble }`)()
+// A day's puzzle, from the engine the page plays.
 function puzzleFor(date) {
-  const rng = gen.mulberry32(parseInt(date.replace(/-/g, '')))
-  const sol = gen.generateSolution(rng)
-  return { sol, cl: gen.computeClues(sol), sc: gen.scramble(sol, rng) }
+  const { solution, clues, start } = generatePuzzle(date)
+  return { sol: solution, cl: clues, sc: start }
 }
-const ACTIVE = []
-for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (gen.isActive(r, c)) ACTIVE.push([r, c])
 
 const KEY = 'streakle-nums'
 const TODAY = '2026-10-21'
@@ -60,11 +52,7 @@ function solvingSwaps(board, sol) {
   }
   return moves
 }
-const applySwap = (board, [[r1, c1], [r2, c2]]) => {
-  const b = board.map(row => [...row]);
-  [b[r1][c1], b[r2][c2]] = [b[r2][c2], b[r1][c1]]
-  return b
-}
+const applySwap = (board, [a, b]) => swapTiles(board, a, b)
 const PLAN = solvingSwaps(PZ.sc, PZ.sol)
 
 // Two misplaced tiles that stay misplaced whichever way round they are.

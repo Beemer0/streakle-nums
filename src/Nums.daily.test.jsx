@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from './AuthContext'
+import { ACTIVE, NUMS_CUTOVER, SPARE_SWAPS, generatePuzzle, isSolved, minSwaps, swapTiles } from './nums/engine.js'
 
 const { saveResult } = vi.hoisted(() => ({ saveResult: vi.fn() }))
 vi.mock('./saveResult', () => ({ saveResult }))
@@ -28,19 +28,11 @@ if (!Element.prototype.animate) Element.prototype.animate = () => ({ cancel() {}
 
 const { default: NumsGame } = await import('./Nums.jsx')
 
-// Rebuild a day's puzzle with the page's own generator, read from its source.
-// (A variable path: Vite rewrites a literal new URL('./x', import.meta.url).)
-const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
-const src = source('./Nums.jsx')
-const genSrc = src.slice(src.indexOf('const isActive'), src.indexOf('function formatDate('))
-const gen = new Function(`${genSrc}\nreturn { isActive, mulberry32, generateSolution, scramble }`)()
+// A day's puzzle, from the engine the page plays.
 function puzzleFor(date) {
-  const rng = gen.mulberry32(parseInt(date.replace(/-/g, '')))
-  const sol = gen.generateSolution(rng)
-  return { sol, sc: gen.scramble(sol, rng) }
+  const { solution, start, budget } = generatePuzzle(date)
+  return { sol: solution, sc: start, budget }
 }
-const ACTIVE = []
-for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (gen.isActive(r, c)) ACTIVE.push([r, c])
 
 const KEY = 'streakle-nums'
 const TODAY = '2026-10-21'
@@ -60,10 +52,16 @@ function solvingSwaps(board, sol) {
   }
   return moves
 }
-const applySwap = (board, [[r1, c1], [r2, c2]]) => {
-  const b = board.map(row => [...row]);
-  [b[r1][c1], b[r2][c2]] = [b[r2][c2], b[r1][c1]]
-  return b
+const applySwap = (board, [a, b]) => swapTiles(board, a, b)
+// A perfect game: every swap leaves one fewer to go.
+function perfectPlay(board, sol) {
+  const moves = []
+  for (let b = board; !isSolved(b, sol); b = applySwap(b, moves.at(-1))) {
+    const loose = ACTIVE.filter(([r, c]) => b[r][c] !== sol[r][c])
+    const pairs = loose.flatMap((from, i) => loose.slice(i + 1).map(to => [from, to]))
+    moves.push(pairs.find(m => minSwaps(applySwap(b, m), sol) < minSwaps(b, sol)))
+  }
+  return moves
 }
 const PLAN = solvingSwaps(PZ.sc, PZ.sol)
 
@@ -470,6 +468,51 @@ describe('Nums daily checkpoint', () => {
     })
   }
 
+  it('drops a swap still in the air when its board goes away, as a reload does', async () => {
+    await mount()
+    for (const m of PLAN.slice(0, -1)) await swap(m)
+    const before = localStorage.getItem(KEY)
+
+    // The winning swap takes off, but another day replaces the board first.
+    const [a, b] = PLAN.at(-1)
+    await click(host.querySelector('button[aria-label="Archive"]'))
+    await tick(0)
+    await click(tileAt(...a))
+    await click(tileAt(...b))
+    await click(host.querySelector(`button[title="${PAST}"]`))
+    await tick(200) // the pick goes through; the flight has 180 ms left
+    expect(boardNow(puzzleFor(PAST).sc)).toEqual(puzzleFor(PAST).sc)
+    await tick(500)
+    expect(saveResult).not.toHaveBeenCalled()
+    expect(localStorage.getItem(KEY)).toBe(before)
+
+    // Back on today, the board is as it was before that swap, and it lands now.
+    await pickArchiveDay(TODAY)
+    expect(boardNow()).toEqual(JSON.parse(before).board)
+    await swap(PLAN.at(-1))
+    expect(ended()).toBe(true)
+    expect(saveResult).toHaveBeenCalledTimes(1)
+    expect(saveResult).toHaveBeenCalledWith({ game: 'nums', puzzleDate: TODAY, completed: true, swaps_used: PLAN.length })
+  })
+
+  it('leaves no timer running once it unmounts, in a flight or a celebration', async () => {
+    await mount()
+    const [a, b] = PLAN[0]
+    await click(tileAt(...a))
+    await click(tileAt(...b))
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, date: TODAY, board: applySwap(PZ.sol, PLAN[0]), swaps: 5 }))
+    await mount()
+    await swap(PLAN[0])
+    await tick(150)
+    expect(ended()).toBe(true)
+    expect(host.querySelector('[style*="confetti"]')).not.toBeNull()
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('still plays when storage throws', async () => {
     const denied = () => { throw new Error('SecurityError') }
     vi.stubGlobal('localStorage', { getItem: denied, setItem: denied, removeItem: denied, clear() {} })
@@ -477,5 +520,116 @@ describe('Nums daily checkpoint', () => {
     expect(boardNow()).toEqual(PZ.sc)
     await swap(PLAN[0])
     expect(host.textContent).toContain('19 swaps remaining')
+  })
+})
+
+// Until NUMS_CUTOVER every board comes with 20 swaps; from it a board's budget
+// is the fewest swaps that solve it (its PAR) plus 5.
+describe('Nums swap budget', () => {
+  const BEFORE = '2027-01-10' // the last day of the old budget
+  const OLD = puzzleFor(BEFORE), NEW = puzzleFor(NUMS_CUTOVER)
+  const PAR = minSwaps(NEW.sc, NEW.sol)
+  const at = (date, h = 12, m = 0) => {
+    const [y, mo, d] = date.split('-').map(Number)
+    vi.setSystemTime(new Date(y, mo - 1, d, h, m))
+  }
+  const howTo = async () => {
+    const btn = host.querySelector('button[aria-label="How to play"]')
+    if (btn.getAttribute('aria-expanded') !== 'true') await click(btn)
+    return host.querySelector('section[aria-label="How to play"]').textContent
+  }
+  const FIXED = 'You start with 20 swaps. Going over'
+  const FROM_PAR = `You start with ${PAR + 5} swaps: the fewest this board can be solved in, plus 5. Going over`
+
+  it('tells the two budgets apart on the days these tests use', () => {
+    expect(OLD.budget).toBe(20)
+    expect(NEW.budget).toBe(PAR + SPARE_SWAPS)
+    expect(NEW.budget).not.toBe(20)
+  })
+
+  it('is still 20 on the last day before the cutover', async () => {
+    at(BEFORE)
+    await mount()
+    expect(host.textContent).toContain('20 swaps remaining')
+    expect(await howTo()).toContain(FIXED)
+  })
+
+  it('is PAR + 5 on the first new day: a perfect game leaves five stars', async () => {
+    at(NUMS_CUTOVER)
+    await mount()
+    expect(host.textContent).toContain(`${PAR + 5} swaps remaining`)
+    expect(await howTo()).toContain(FROM_PAR)
+
+    const plan = perfectPlay(NEW.sc, NEW.sol)
+    expect(plan).toHaveLength(PAR)
+    for (const m of plan) await swap(m)
+    expect(host.textContent).toContain('Solved with 5 swaps to spare!')
+    expect(host.querySelector('.rc [role="img"]').getAttribute('aria-label')).toBe('5 stars')
+    expect(host.querySelector('.rc-detail').textContent).toBe(`${PAR} swaps used`)
+    expect(host.querySelector('[aria-live="polite"]').textContent).toContain(`Solved in ${PAR} swaps, 5 to spare.`)
+    expect(saveResult).toHaveBeenCalledWith({ game: 'nums', puzzleDate: NUMS_CUTOVER, completed: true, swaps_used: PAR })
+    expect(stored()).toEqual({ v: 1, date: NUMS_CUTOVER, board: NEW.sol, swaps: 5 })
+    expect(await sharedText('Share result')).toBe(
+      `NUMS by Streakle 🔥 — January 11, 2027\nSolved in ${PAR} swaps! 5 remaining\n⭐⭐⭐⭐⭐\n\nPlay at: playstreakle.com/nums`)
+  })
+
+  it('counts a new day over budget from its own budget', async () => {
+    at(NUMS_CUTOVER)
+    await mount()
+    const pair = churnPair(NEW.sc, NEW.sol)
+    for (let i = 0; i < PAR + 6; i++) await swap(pair)
+    expect(host.textContent).toContain('1 swap over budget')
+    const plan = solvingSwaps(boardNow(NEW.sc), NEW.sol)
+    for (const m of plan) await swap(m)
+    const used = PAR + 6 + plan.length
+    expect(host.querySelector('.rc-detail').textContent).toBe(`${used} swaps used (${plan.length + 1} over budget)`)
+    expect(saveResult).toHaveBeenCalledWith({ game: 'nums', puzzleDate: NUMS_CUTOVER, completed: true, swaps_used: used })
+    expect(await sharedText('Share result')).toContain(`Solved in ${used} swaps (${plan.length + 1} over budget)\n—`)
+  })
+
+  it('keeps 20 on an Archive replay of an old day, and the how-to follows the board shown', async () => {
+    at(NUMS_CUTOVER)
+    await mount()
+    await pickArchiveDay(BEFORE)
+    expect(boardNow(OLD.sc)).toEqual(OLD.sc)
+    expect(host.textContent).toContain('20 swaps remaining')
+    expect(await howTo()).toContain(FIXED)
+
+    await pickArchiveDay(NUMS_CUTOVER)
+    expect(host.textContent).toContain(`${PAR + 5} swaps remaining`)
+    expect(await howTo()).toContain(FROM_PAR)
+  })
+
+  it("refuses a checkpoint with more swaps than the day's budget", async () => {
+    at(NUMS_CUTOVER)
+    const board = applySwap(NEW.sc, solvingSwaps(NEW.sc, NEW.sol)[0])
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, date: NUMS_CUTOVER, board, swaps: PAR + 6 }))
+    await mount()
+    expect(boardNow(NEW.sc)).toEqual(NEW.sc)
+    expect(host.textContent).toContain(`${PAR + 5} swaps remaining`)
+
+    unmount()
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, date: NUMS_CUTOVER, board, swaps: PAR + 4 }))
+    await mount()
+    expect(boardNow(NEW.sc)).toEqual(board)
+    expect(host.textContent).toContain(`${PAR + 4} swaps remaining`)
+  })
+
+  it('keeps the budget it was dealt when the page stays open across the cutover midnight', async () => {
+    at(BEFORE, 23, 58)
+    await mount()
+    const plan = solvingSwaps(OLD.sc, OLD.sol)
+    await swap(plan[0])
+    at(NUMS_CUTOVER, 0, 2)
+    await swap(plan[1])
+    expect(host.textContent).toContain('18 swaps remaining')
+    expect(await howTo()).toContain(FIXED)
+    expect(stored()).toMatchObject({ date: BEFORE, swaps: 18 })
+    for (const m of plan.slice(2)) await swap(m)
+    expect(saveResult).toHaveBeenCalledWith({ game: 'nums', puzzleDate: BEFORE, completed: true, swaps_used: plan.length })
+
+    await reload()
+    expect(boardNow(NEW.sc)).toEqual(NEW.sc)
+    expect(host.textContent).toContain(`${PAR + 5} swaps remaining`)
   })
 })

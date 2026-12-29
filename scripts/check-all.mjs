@@ -19,6 +19,7 @@ const CHECKS = [
   ['check-link.mjs'],
   ['check-words.mjs'],
   ['check-mines.mjs', ...timing],
+  ['check-nums.mjs', ...timing],
   ['check-weave.mjs', ...timing],
   ['check-scramble.mjs', ...timing],
 ]
