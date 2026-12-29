@@ -298,9 +298,8 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     name → Streakle (F314).
   - AdSense dashboard: Google's own consent message for the EEA, UK and
     Switzerland (see "Ads and consent").
-  - Run the 2026-12-28 SQL if the live database doesn't have it yet: the last
-    "Hardening" section of `supabase/octagon.sql` and `core.sql`'s NOT NULLs
-    on `game_results`.
+  - Confirm the privacy page's age line, "13 and over, or 14 and over in
+    Quebec" (live since 2026-12-29; the Quebec part was not the owner's wording).
   - A "misaligned Mines board" report (2026-11-06) didn't reproduce on
     current browsers; the only failure found is browsers without
     `aspect-ratio` (iOS 14 and older, Chrome before 88). Needs a device and
@@ -394,8 +393,8 @@ functions in `src/octagon/scoring.js` (tested).
   full name matches); paste-the-table fallback; the admin confirms each. Tested against
   a saved UFC 323 fixture in `src/octagon/fixtures/` (the wiki test runs in
   happy-dom via a vitest env pragma).
-- DB: `supabase/octagon.sql` (applied up to its 2026-10-27 section; the
-  2026-12-28 one is an open item until the owner has run it: a pick can't change
+- DB: `supabase/octagon.sql` (all of it applied; its last section and
+  `core.sql`'s NOT NULLs went live on 2026-12-29: a pick can't change
   fight, `updated_at` is the server's, only current members can change or delete
   a pick, `end_round <= rounds`) — `ufc_events` (`starts_at` =
   the pick lock), `fights`, `fight_picks` (a trigger sets `event_id` from the
