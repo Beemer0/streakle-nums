@@ -13,12 +13,12 @@ import {
   generatePuzzle, boardCells, cellKey, cellsOf, revealedCells, completeFound, nextHint,
   scoreSeconds, formatTime, shareLine,
 } from './scramble/engine'
-import { INK } from './theme'
 import { slotHoldsLaterDay } from './checkpointSlot'
 
 const DARK_INK = 'var(--bg)'
-// Found letters and hinted letters; light tiles take dark ink for contrast.
-const PALETTE = { done: 'var(--correct)', doneInk: INK, hint: 'var(--present)', hintInk: DARK_INK }
+// Found letters and hinted letters. Phone cells are 13–18px, so every pair
+// clears normal text's 4.5:1, which light ink on --correct (3.7:1) does not.
+const PALETTE = { done: 'var(--correct)', doneInk: DARK_INK, hint: 'var(--present)', hintInk: DARK_INK }
 const PALETTE_HC = { done: 'var(--hc-correct)', doneInk: DARK_INK, hint: 'var(--hc-present)', hintInk: DARK_INK }
 const CHECKPOINT_KEY = 'streakle-scramble'
 const CHECKPOINT_VERSION = 2 // v1 was the one-word-at-a-time ladder
@@ -54,7 +54,7 @@ const css = `
 @keyframes scShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 @keyframes scPop{0%{transform:scale(1)}45%{transform:scale(1.14)}100%{transform:scale(1)}}
 @keyframes scConfetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(130px) rotate(720deg);opacity:0}}
-@keyframes scSlideUp{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes scToastIn{from{transform:translate(-50%,12px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 .sc-status{display:flex;flex-direction:column;align-items:center}
 .sc-chips{display:flex;gap:6px;margin-bottom:10px}
 .sc-timer{font-family:var(--font-display);font-size:18px;font-weight:600;color:var(--ink);margin-bottom:12px;font-variant-numeric:tabular-nums}
@@ -75,7 +75,7 @@ const css = `
 .sc-ctl[aria-disabled="true"]{opacity:.4;cursor:default}
 .sc-chip{min-width:26px;padding:3px 6px;border-radius:6px;border:1px solid var(--border);font-size:12px;font-weight:700;color:var(--text-2);text-align:center;font-variant-numeric:tabular-nums}
 /* The toast floats over the header's How to play and Archive: taps go through it. */
-.sc-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:scSlideUp .2s ease;white-space:nowrap;pointer-events:none}
+.sc-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:scToastIn .2s ease;white-space:nowrap;pointer-events:none}
 .sc-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media ${PHONE}{
 .sc-board{--sc-vh:100vh;--sc-reserve:calc(${ABOVE_BOARD + BELOW_BOARD}px + ${RACK_TILE_H});--sc-height-cell:calc((var(--sc-vh) - var(--sc-reserve) - (var(--sc-rows) - 1) * var(--sc-gap)) / var(--sc-rows));--sc-cell:min(var(--sc-width-cell),max(${MIN_CELL}px,var(--sc-height-cell)))}
@@ -280,6 +280,7 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   const shakeTimer = useRef(null)            // pending clear of a rejected guess
   const resultRef = useRef(null)
   const wasDone = useRef(null)
+  const pausedByHiding = useRef(false)       // a running clock the hidden page stopped
 
   const { found, hinted, hints, acc } = g
   const done = found.length === BOARD_WORDS
@@ -326,12 +327,14 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
 
   const startClock = () => {
     if (segStart !== null || done) return
+    pausedByHiding.current = false
     const t = clockNow()
     setSegStart(t)
     setNow(t)
   }
   // Folds the running segment into acc and stops the clock (the day is done).
   const stopClock = () => {
+    pausedByHiding.current = false
     const folded = acc + (segStart !== null ? Math.max(0, clockNow() - segStart) : 0)
     setSegStart(null)
     return folded
@@ -463,24 +466,40 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   const pause = useCallback(() => {
     if (segStart === null) return
     const next = { ...g, acc: g.acc + Math.max(0, Date.now() - segStart) }
+    pausedByHiding.current = true
     setG(next)
     setSegStart(null)
     if (isToday) writeCheckpoint(seedDate, pz, next)
   }, [segStart, g, isToday, seedDate, pz])
+
+  // Back on screen, the clock pause() stopped runs again without waiting for
+  // a letter: thinking time is play time (as in Mines). A clock the player
+  // hasn't started, or a finished board's, was never paused, so it stays
+  // stopped. A frozen page can come back before React has rendered the pause,
+  // so this reads no state.
+  const resume = useCallback(() => {
+    if (!pausedByHiding.current || document.visibilityState === 'hidden') return
+    pausedByHiding.current = false
+    const t = Date.now()
+    setSegStart(t)
+    setNow(t)
+  }, [])
 
   const pauseRef = useRef(pause)
   useEffect(() => { pauseRef.current = pause })
   useEffect(() => () => pauseRef.current(), [])
 
   useEffect(() => {
-    const onVis = () => { if (document.visibilityState === 'hidden') pause() }
+    const onVis = () => (document.visibilityState === 'hidden' ? pause() : resume())
     document.addEventListener('visibilitychange', onVis)
     window.addEventListener('pagehide', pause)
+    window.addEventListener('pageshow', resume)
     return () => {
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('pagehide', pause)
+      window.removeEventListener('pageshow', resume)
     }
-  }, [pause])
+  }, [pause, resume])
 
   const shareText = () => buildShareText(pz, g, seedDate)
 

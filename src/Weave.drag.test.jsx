@@ -106,15 +106,27 @@ const pointer = (type, on, init) => act(async () => {
   on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, ...init }))
 })
 const click = (el) => act(async () => { el.click() })
+const tick = (ms) => act(async () => { vi.advanceTimersByTime(ms) })
+// The touchmove a browser sends with each touch pointermove. Preventing it is
+// what keeps the page from scrolling (the board's touch-action allows
+// vertical pans); returns whether the page did.
+async function touchmovePrevented(on) {
+  const e = new Event('touchmove', { bubbles: true, cancelable: true })
+  await act(async () => { on.dispatchEvent(e) })
+  return e.defaultPrevented
+}
+const HOLD_MS = 250 // comfortably past Weave.jsx's hold
 
 // Two movable tiles with different letters: swapping them spends a swap.
-function pickPair() {
+function pickPair(fits = () => true) {
   const { solution } = generatePuzzle(TODAY)
   const b = board()
   const wrong = ACTIVE.filter(i => b[i] !== solution[i])
-  const [a, c] = wrong.flatMap(i => wrong.map(j => [i, j])).find(([i, j]) => i !== j && b[i] !== b[j])
+  const [a, c] = wrong.flatMap(i => wrong.map(j => [i, j])).find(([i, j]) => i !== j && b[i] !== b[j] && fits(i, j))
   return [a, c]
 }
+// The second straight above the first, so the finger moves up.
+const pickColumnPair = () => pickPair((i, j) => i % SIZE === j % SIZE && i > j)
 
 // Presses `a` and drags past the threshold, ending over `a` itself: the grid
 // takes the capture, and the browser moves a touch press's implicit capture
@@ -297,5 +309,165 @@ describe('Weave pointer drag', () => {
     expect(captures).toEqual([])
     expect(board()[b]).toBe(before[a])
     expect(swapsLeft()).toBe(`${MAX_SWAPS - 1} swaps left`)
+  })
+})
+
+// The board leaves vertical pans to the browser, so a phone can scroll the
+// page from it. A press therefore drags at once only sideways; up or down it
+// must first be held until the tile lifts. (That the browser then really
+// scrolls, or doesn't, was checked in Chrome with touch events: happy-dom
+// neither scrolls nor cancels pointers.)
+describe('Weave touch: scrolling the page from the board (F258)', () => {
+  const nothingSpent = (before) => {
+    expect(board()).toBe(before)
+    expect(swapsLeft()).toBe(`${MAX_SWAPS} swaps left`)
+    expect(host.querySelector('.wv-drag')).toBeNull()
+    expect(host.querySelector('.wv-over')).toBeNull()
+  }
+  const between = (a, b) => ({ clientX: centre(a).clientX, clientY: (centre(a).clientY + centre(b).clientY) / 2 })
+
+  it('leaves vertical pans of the board to the browser', async () => {
+    await mount()
+    const sheet = [...host.querySelectorAll('style')].map(el => el.textContent).join('')
+    expect(sheet.match(/\.wv-grid\{[^}]*touch-action:([^;}]+)/)[1]).toBe('pan-y')
+  })
+
+  it.each(['touch', 'pen'])('a quick vertical %s swipe never lifts a tile, and the browser cancelling it spends nothing', async (pointerType) => {
+    await mount()
+    const [a, b] = pickColumnPair()
+    const before = board()
+    await pointer('pointerdown', tile(a), { ...centre(a), pointerType })
+    await pointer('pointermove', tile(a), { ...between(a, b), pointerType })
+    expect(await touchmovePrevented(tile(a))).toBe(false)
+    expect(tile(a).classList.contains('wv-drag')).toBe(false)
+    await pointer('pointercancel', tile(a), { pointerType, buttons: 0 })
+    await tick(HOLD_MS)
+    expect(captures).toEqual([])
+    nothingSpent(before)
+  })
+
+  it('spends nothing even if the browser never cancels the swipe (a page with nothing to scroll)', async () => {
+    await mount()
+    const [a, b] = pickColumnPair()
+    const before = board()
+    await pointer('pointerdown', tile(a), centre(a))
+    await pointer('pointermove', tile(a), between(a, b))
+    await tick(HOLD_MS) // the finger rests mid-swipe: still a swipe
+    // Turning sideways now is not a drag either.
+    await pointer('pointermove', tile(a), { ...centre(b), clientX: centre(b).clientX + 60 })
+    await pointer('pointermove', tile(a), centre(b))
+    expect(await touchmovePrevented(tile(a))).toBe(false)
+    await pointer('pointerup', tile(a), { ...centre(b), buttons: 0 })
+    nothingSpent(before)
+  })
+
+  it('keeps the selected tile through a swipe', async () => {
+    await mount()
+    const [a, b] = pickColumnPair()
+    const before = board()
+    await click(tile(b))
+    await pointer('pointerdown', tile(a), centre(a))
+    await pointer('pointermove', tile(a), between(a, b))
+    await pointer('pointercancel', tile(a), { buttons: 0 })
+    expect(tile(b).getAttribute('aria-pressed')).toBe('true')
+    nothingSpent(before)
+  })
+
+  it('swaps vertically once a short hold has lifted the tile, and stops the page scrolling under it', async () => {
+    await mount()
+    const [a, b] = pickColumnPair()
+    const before = board()
+    await pointer('pointerdown', tile(a), centre(a))
+    await tick(100)
+    expect(tile(a).classList.contains('wv-drag')).toBe(false)
+    expect(await touchmovePrevented(tile(a))).toBe(false)
+    // A finger is never quite still: a few pixels don't undo the hold.
+    await pointer('pointermove', tile(a), { clientX: centre(a).clientX + 2, clientY: centre(a).clientY - 4 })
+    await tick(HOLD_MS - 100)
+    expect(tile(a).classList.contains('wv-drag')).toBe(true)
+    expect(captures).toEqual([{ el: grid(), id: 1 }])
+    // Holding on asks for the browser's own menu, which would end the drag.
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    await act(async () => { tile(a).dispatchEvent(menu) })
+    expect(menu.defaultPrevented).toBe(true)
+
+    await pointer('lostpointercapture', tile(a), { buttons: 0 })
+    await pointer('pointermove', grid(), between(a, b))
+    expect(await touchmovePrevented(tile(a))).toBe(true)
+    await pointer('pointermove', grid(), centre(b))
+    expect(tile(b).classList.contains('wv-over')).toBe(true)
+    await pointer('pointerup', grid(), { ...centre(b), buttons: 0 })
+    expect(board()[a]).toBe(before[b])
+    expect(board()[b]).toBe(before[a])
+    expect(swapsLeft()).toBe(`${MAX_SWAPS - 1} swaps left`)
+    expect(tile(a).classList.contains('wv-drag')).toBe(false)
+    // The page scrolls from the board again.
+    expect(await touchmovePrevented(tile(a))).toBe(false)
+  })
+
+  it('a drag that starts sideways may then go up or down', async () => {
+    await mount()
+    const [a, b] = pickPair((i, j) => Math.floor(i / SIZE) > Math.floor(j / SIZE))
+    const before = board()
+    await startDrag(a)
+    expect(await touchmovePrevented(tile(a))).toBe(true)
+    await pointer('pointermove', grid(), centre(b))
+    await pointer('pointerup', grid(), { ...centre(b), buttons: 0 })
+    expect(board()[b]).toBe(before[a])
+    expect(swapsLeft()).toBe(`${MAX_SWAPS - 1} swaps left`)
+  })
+
+  it('a slow tap that lifted the tile is still a tap, once', async () => {
+    await mount()
+    const [a, b] = pickPair()
+    const before = board()
+    for (const i of [a, b]) {
+      await pointer('pointerdown', tile(i), centre(i))
+      await tick(HOLD_MS)
+      expect(tile(i).classList.contains('wv-drag')).toBe(true)
+      await pointer('pointerup', grid(), { ...centre(i), buttons: 0 })
+      await click(tile(i)) // the browser's own click for the same tap
+      if (i === a) expect(tile(a).getAttribute('aria-pressed')).toBe('true')
+      await tick(500)
+    }
+    expect(board()[b]).toBe(before[a])
+    expect(swapsLeft()).toBe(`${MAX_SWAPS - 1} swaps left`)
+  })
+
+  it.each([
+    ['a tap', 'pointerup'],
+    ['a cancelled press', 'pointercancel'],
+  ])('never lifts a tile after %s has ended', async (_, end) => {
+    await mount()
+    const [a] = pickPair()
+    const before = board()
+    await pointer('pointerdown', tile(a), centre(a))
+    await tick(100)
+    await pointer(end, tile(a), { ...centre(a), buttons: 0 })
+    await tick(HOLD_MS)
+    expect(captures).toEqual([])
+    nothingSpent(before)
+  })
+
+  it('leaves the mouse as it was: vertical drags need no hold, and holding lifts nothing', async () => {
+    await mount()
+    const [a, b] = pickColumnPair()
+    const before = board()
+    const mouse = { pointerType: 'mouse' }
+    await pointer('pointerdown', tile(a), { ...centre(a), ...mouse })
+    await tick(HOLD_MS)
+    expect(tile(a).classList.contains('wv-drag')).toBe(false)
+    await pointer('pointermove', tile(a), { ...between(a, b), ...mouse })
+    expect(tile(a).classList.contains('wv-drag')).toBe(true)
+    await pointer('pointermove', grid(), { ...centre(b), ...mouse })
+    await pointer('pointerup', grid(), { ...centre(b), ...mouse, buttons: 0 })
+    expect(board()[b]).toBe(before[a])
+    expect(swapsLeft()).toBe(`${MAX_SWAPS - 1} swaps left`)
+  })
+
+  it('says in How to play that a touch drag up or down needs a hold', async () => {
+    await mount()
+    await click(host.querySelector('button[aria-label="How to play"]'))
+    expect(host.textContent).toContain('hold the tile a moment before dragging up or down')
   })
 })

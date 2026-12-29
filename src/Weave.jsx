@@ -31,12 +31,18 @@ const HC_KEY = 'streakle-hc' // shared with Words
 const MAX_STARS = MAX_SWAPS - PAR
 const SWAP_MS = 280
 const DRAG_START_PX = { mouse: 6, pen: 6, touch: 10 } // fingers jitter more
+const HOLD_MS = 220 // a still finger or pen lifts its tile after this
+// What the end says waits this long after focus moves to the result: screen
+// readers cut off a live message that arrives together with a focus change,
+// but queue one that arrives once the focus speech has begun.
+const ANNOUNCE_AFTER_FOCUS_MS = 200
 
 const css = `
 @keyframes wvConfetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(130px) rotate(720deg);opacity:0}}
-@keyframes wvSlideUp{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes wvToastIn{from{transform:translate(-50%,12px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @keyframes wvStar{0%{transform:scale(0) rotate(-20deg);opacity:0}60%{transform:scale(1.3) rotate(5deg);opacity:1}100%{transform:scale(1);opacity:1}}
-.wv-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:min(400px,calc(100vw - 32px));touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* pan-y: a vertical swipe on the board scrolls the page (see the pointer code). */
+.wv-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:min(400px,calc(100vw - 32px));touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .wv-tile{position:relative;aspect-ratio:1;min-width:0;padding:0;border:2px solid transparent;border-radius:8px;color:var(--ink);cursor:grab;container-type:inline-size;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:800;-webkit-tap-highlight-color:transparent;transition:background-color .2s,color .2s,border-color .15s,box-shadow .15s,translate .15s}
 .wv-tile[aria-disabled="true"]{cursor:default}
 .wv-tile:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -48,7 +54,7 @@ const css = `
 .wv-drag{z-index:3;pointer-events:none;box-shadow:0 10px 24px rgba(0,0,0,.55);transition:none}
 .wv-reveal{background:var(--surface-gold) !important;color:var(--gold) !important}
 /* The toast floats over the header's How to play and Archive: taps go through it. */
-.wv-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:wvSlideUp .2s ease;white-space:nowrap;pointer-events:none}
+.wv-toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;color:var(--ink);z-index:60;animation:wvToastIn .2s ease;white-space:nowrap;pointer-events:none}
 .wv-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 `
 
@@ -130,7 +136,7 @@ export default function Weave() {
   const howTo = (
     <>
       Swap tiles until all six words are right — three across, three down.<br/><br/>
-      <b>Tap</b> a tile, then another to swap them — or <b>drag</b> one onto another.<br/>
+      <b>Tap</b> a tile, then another to swap them — or <b>drag</b> one onto another. On a touch screen, hold the tile a moment before dragging up or down.<br/>
       {hc ? '🟧' : '🟩'} Right spot — locked in<br/>
       {hc ? '🟦' : '🟨'} Belongs somewhere else in its row or column (a corner or crossing tile may belong to either)<br/>
       ⬜ Not needed in its row or column<br/><br/>
@@ -169,20 +175,42 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   const [confetti, setConfetti] = useState([])
   const [focusIdx, setFocusIdx] = useState(ACTIVE[0]) // the board's one tab stop
 
+  const gridRef = useRef(null)
   const tileEls = useRef([])
   const press = useRef(null)      // { idx, x, y, id, type, slot, dragging }
+  const holdTimer = useRef(null)  // lifts the pressed tile (touch and pen)
   const flip = useRef(null)       // { a, b, ghost } — the swap to animate after render
   const suppressClickUntil = useRef(0)
   const timeouts = useRef([])
+  const resultRef = useRef(null)
 
   const { board, left, phase } = g
   const col = useMemo(() => colours(board, solution), [board, solution])
   const playing = phase === 'playing'
+  const wasPlaying = useRef(playing)
   const movable = (i) => playing && isActive(i) && board[i] !== solution[i]
 
   useEffect(() => {
-    const t = timeouts
-    return () => { t.current.forEach(clearTimeout); t.current = [] }
+    const t = timeouts, h = holdTimer
+    return () => { t.current.forEach(clearTimeout); t.current = []; clearTimeout(h.current) }
+  }, [])
+
+  // The end of a live game moves focus to the result, so keyboard and
+  // screen-reader users land on Share / Next (not on a reload of a finished
+  // board, nor out of an open dialog).
+  useEffect(() => {
+    if (wasPlaying.current && !playing && !document.activeElement?.closest('[role="dialog"]')) resultRef.current?.focus()
+    wasPlaying.current = playing
+  }, [playing])
+
+  // While a tile is lifted the page must not scroll under the finger. React
+  // listens for touchmove passively, so this one is added by hand; it has to
+  // be there before the touch starts for the browser to wait for its answer.
+  useEffect(() => {
+    const el = gridRef.current
+    const holdPage = (e) => { if (press.current?.dragging && e.cancelable) e.preventDefault() }
+    el.addEventListener('touchmove', holdPage, { passive: false })
+    return () => el.removeEventListener('touchmove', holdPage)
   }, [])
 
   // FLIP the two swapped tiles from where their letters were to where they
@@ -226,15 +254,16 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   const capital = (t) => t[0].toUpperCase() + t.slice(1)
 
   const finish = (next) => {
+    const announceEnd = (text) => pushTimeout(() => announce(text), ANNOUNCE_AFTER_FOCUS_MS)
     if (next.phase === 'won') {
       // Archive replays never write results: a replay is not a play of that
       // day, and a replayed yesterday would otherwise still be recorded.
       if (isToday) saveResult({ game: 'weave', puzzleDate: seedDate, completed: true, score: next.left, swaps_used: MAX_SWAPS - next.left })
       spawnConfetti()
-      announce(`Solved in ${plural(MAX_SWAPS - next.left, 'swap')}! ${plural(next.left, 'star')}.`)
+      announceEnd(`Solved in ${plural(MAX_SWAPS - next.left, 'swap')}! ${plural(next.left, 'star')}.`)
     } else {
       if (isToday) saveResult({ game: 'weave', puzzleDate: seedDate, completed: false, score: 0, swaps_used: MAX_SWAPS })
-      announce('Out of swaps. The answer is shown.')
+      announceEnd('Out of swaps. The answer is shown.')
     }
   }
 
@@ -263,18 +292,29 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   }
 
   // ── Pointer: a primary press becomes a drag after DRAG_START_PX; otherwise
-  // the click that follows is a tap. The grid captures the pointer only once
-  // dragging, so taps keep their normal click target. A new primary press, a
-  // released button, a cancel of the press's pointer or the grid losing its
-  // capture ends a drag, so a tile can never stay stuck mid-air. A touch or
-  // pen press starts out captured by its tile, so the grid taking over fires
-  // lostpointercapture at the tile, which bubbles here and must not end the
-  // drag; nor may a second finger's events. ──
+  // the click that follows is a tap. A finger or pen may be scrolling the
+  // page instead, so for them only a sideways start drags at once: a vertical
+  // one is the browser's (touch-action: pan-y; it cancels the pointer), and
+  // dragging up or down first takes a hold of HOLD_MS, which lifts the tile.
+  // The hold must come first: a page that has begun to scroll can't be
+  // stopped. The grid captures the pointer only once dragging, so taps keep
+  // their normal click target. A new primary press, a released button, a
+  // cancel of the press's pointer or the grid losing its capture ends a drag,
+  // so a tile can never stay stuck mid-air. A touch or pen press starts out
+  // captured by its tile, so the grid taking over fires lostpointercapture at
+  // the tile, which bubbles here and must not end the drag; nor may a second
+  // finger's events. ──
   const cellAt = (x, y) => {
     const el = document.elementFromPoint(x, y)?.closest?.('[data-idx]')
     return el ? Number(el.dataset.idx) : -1
   }
-  const endDrag = () => { press.current = null; setDrag(null) }
+  const endDrag = () => { clearTimeout(holdTimer.current); press.current = null; setDrag(null) }
+  const startDrag = (p) => {
+    clearTimeout(holdTimer.current)
+    p.dragging = true
+    // Throws if the pointer is already gone; the drag still works uncaptured.
+    try { gridRef.current.setPointerCapture?.(p.id) } catch { /* pointer no longer active */ }
+  }
   const isPressPointer = (e) => press.current?.id === e.pointerId
   const onPointerCancel = (e) => { if (isPressPointer(e)) endDrag() }
   const onLostPointerCapture = (e) => {
@@ -287,7 +327,13 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     const el = e.target.closest?.('[data-idx]')
     const i = el ? Number(el.dataset.idx) : -1
     if (i < 0 || !movable(i) || (e.pointerType === 'mouse' && e.button !== 0)) return
-    press.current = { idx: i, x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType, slot: el.getBoundingClientRect(), dragging: false }
+    const p = { idx: i, x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType, slot: el.getBoundingClientRect(), dragging: false }
+    press.current = p
+    if (p.type === 'mouse') return
+    holdTimer.current = setTimeout(() => {
+      startDrag(p)
+      setDrag({ from: i, dx: 0, dy: 0, over: -1 })
+    }, HOLD_MS)
   }
   const onPointerMove = (e) => {
     const p = press.current
@@ -296,9 +342,8 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     const dx = e.clientX - p.x, dy = e.clientY - p.y
     if (!p.dragging) {
       if (Math.hypot(dx, dy) < (DRAG_START_PX[p.type] ?? DRAG_START_PX.mouse)) return
-      p.dragging = true
-      // Throws if the pointer is already gone; the drag still works uncaptured.
-      try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* pointer no longer active */ }
+      if (p.type !== 'mouse' && Math.abs(dy) >= Math.abs(dx)) { endDrag(); return }
+      startDrag(p)
     }
     const over = cellAt(e.clientX, e.clientY)
     setDrag({ from: p.idx, dx, dy, over: over !== p.idx && movable(over) ? over : -1 })
@@ -306,7 +351,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
   const onPointerUp = (e) => {
     const p = press.current
     if (!p || p.id !== e.pointerId) return
-    if (!p.dragging) { press.current = null; return }
+    if (!p.dragging) { endDrag(); return }
     suppressClickUntil.current = performance.now() + 400
     const target = cellAt(e.clientX, e.clientY)
     const drop = { dx: e.clientX - p.x, dy: e.clientY - p.y }
@@ -319,6 +364,8 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     if (home) tap(p.idx)
     else if (target >= 0 && movable(target)) commit(p.idx, target, drop)
   }
+  // A held finger also asks for the browser's own menu, which would end the drag.
+  const onContextMenu = (e) => { if (press.current?.dragging) e.preventDefault() }
   const onClick = (e) => {
     if (performance.now() < suppressClickUntil.current) return
     const el = e.target.closest?.('[data-idx]')
@@ -397,6 +444,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
       <div style={{ fontSize: 15, fontWeight: 600, color: statusColor, marginBottom: 12, minHeight: 20, transition: 'color 0.4s' }}>{status}</div>
 
       <div
+        ref={gridRef}
         className="wv-grid"
         role="group"
         aria-label="Weave board: three words across, three down"
@@ -405,6 +453,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onLostPointerCapture={onLostPointerCapture}
+        onContextMenu={onContextMenu}
         onClick={onClick}
         onFocus={onFocus}
         onKeyDown={onKeyDown}
@@ -419,7 +468,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
       )}
 
       {phase === 'won' && (
-        <ResultCard game="weave" outcome="won" title="🎉 Woven!" shareText={shareText}>
+        <ResultCard ref={resultRef} game="weave" outcome="won" title="🎉 Woven!" shareText={shareText}>
           <div role="img" aria-label={`${plural(left, 'star')} out of ${MAX_STARS}`} style={{ display: 'flex', gap: 6, justifyContent: 'center', marginBottom: 6 }}>
             {Array.from({ length: MAX_STARS }, (_, k) => (
               <span key={k} aria-hidden="true" style={{ fontSize: 24, color: k < left ? 'var(--star)' : 'var(--border-strong)', animation: k < left ? `wvStar 0.4s ${k * 100}ms both ease` : 'none' }}>★</span>
@@ -430,7 +479,7 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
       )}
 
       {phase === 'lost' && (
-        <ResultCard game="weave" outcome="lost" title="So close!" shareText={shareText}>
+        <ResultCard ref={resultRef} game="weave" outcome="lost" title="So close!" shareText={shareText}>
           <div className="rc-detail">Here's how it weaves together:</div>
           {wordList}
         </ResultCard>

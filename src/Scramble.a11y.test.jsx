@@ -93,6 +93,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   if (root) { act(() => root.unmount()); host.remove(); root = null }
+  delete document.visibilityState // back to the document's own (see setVisibility)
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -141,6 +142,8 @@ function readable(node) {
   if (node.nodeType !== Node.ELEMENT_NODE || node.getAttribute('aria-hidden') === 'true') return ''
   return [...node.childNodes].map(readable).join('')
 }
+// The page's own <style> text (happy-dom applies no animations or media queries).
+const styles = () => [...host.querySelectorAll('style')].map(el => el.textContent).join('\n')
 const spokenGuess = () => readable(host.querySelector('.sc-guess[role="status"]'))
 const boardList = () => [...host.querySelectorAll('ul[aria-label="Board"] > li')].map(li => li.textContent)
 const tile = (ch) => host.querySelector(`.sc-rack button[aria-label="Add ${ch}"]`)
@@ -452,5 +455,168 @@ describe('words of the same length (2026-10-22)', () => {
     await press('Enter')
     expect(live()).toBe(`SCALE (word 5) found! 1 of ${BOARD_WORDS}.`)
     expect(boardList()[4]).toBe('Word 5: SCALE, found')
+  })
+})
+
+// Phone cells are 13–18px bold, so their letters need the 4.5:1 of normal
+// text, not large text's 3:1.
+describe('text contrast on the board and around it', () => {
+  // The colour a custom property ends at, following var() to a hex token.
+  const resolve = (value) => {
+    const name = value.match(/^var\((--[\w-]+)\)$/)?.[1]
+    return name ? resolve(indexCss.match(new RegExp(`${name}:\\s*([^;]+);`))[1].trim()) : value
+  }
+  const ratio = (ink, fill) => contrast(resolve(ink), resolve(fill))
+
+  it.each([['normal', '0'], ['high-contrast', '1']])('%s mode: found and hinted letters are 4.5:1 on their cells', async (_, hc) => {
+    localStorage.setItem('streakle-hc', hc)
+    await mount()
+    // One hint away from the root's letters, then the root found.
+    await hintAt([...CELLS.keys()].find(k => !keysOf(0).includes(k)), new Set())
+    await type(ROOT)
+    await press('Enter')
+
+    const filled = [...host.querySelectorAll('.sc-cell')].filter(el => el.textContent)
+    expect(new Set(filled.map(el => el.style.background)).size).toBe(2) // found, hinted
+    for (const el of filled) {
+      expect(ratio(el.style.color, el.style.background), `${el.style.color} on ${el.style.background}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('the chips, timer, guess, rack, Enter button and toast are 4.5:1 too', async () => {
+    await mount()
+    await type(ROOT)
+    await press('Enter')
+    const check = [...host.querySelectorAll('.sc-chip')].find(el => el.textContent === '✓')
+    expect(ratio(check.style.color, 'var(--bg)')).toBeGreaterThanOrEqual(4.5)
+    // The rest take their colours from the page's <style>; no fill = the page.
+    const declared = (cls, prop) => styles().match(new RegExp(`\\.${cls}\\{(?:[^}]*;)?${prop}:([^;}]+)`))?.[1]
+    for (const cls of ['sc-chip', 'sc-timer', 'sc-guess-tile', 'sc-tile', 'sc-ctl-primary', 'sc-toast']) {
+      expect(ratio(declared(cls, 'color'), declared(cls, 'background') ?? 'var(--bg)'), cls).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
+// happy-dom's page is always visible; this stands in for a tab switch.
+async function setVisibility(state) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+}
+
+describe('the clock after the tab is hidden', () => {
+  const tick = (ms) => act(async () => { vi.advanceTimersByTime(ms) })
+  const clock = () => host.querySelector('[role="timer"]').getAttribute('aria-label')
+  const saved = () => JSON.parse(localStorage.getItem('streakle-scramble'))
+  const page = (type) => act(async () => { window.dispatchEvent(new Event(type)) })
+
+  it('stops while the page is hidden and runs again when it is shown, without waiting for a letter', async () => {
+    await mount()
+    await type(ROOT.slice(0, 2))
+    await tick(10_000)
+    await setVisibility('hidden')
+    // Hidden: the running time is folded in and saved, and the clock stops.
+    expect(saved().acc).toBe(10_000)
+    await tick(300_000)
+    expect(clock()).toBe('Time 0:10')
+
+    await setVisibility('visible')
+    await tick(30_000)
+    expect(clock()).toBe('Time 0:40')
+    expect(spokenGuess()).toBe(`Your word: ${ROOT[0]} ${ROOT[1]}`)
+
+    // Time on screen counts once, though a closing tab fires both of these.
+    await setVisibility('hidden')
+    await page('pagehide')
+    expect(saved().acc).toBe(40_000)
+  })
+
+  it('runs again after a back/forward-cache return (pagehide, then pageshow)', async () => {
+    await mount()
+    await type(ROOT[0])
+    await tick(5_000)
+    await page('pagehide')
+    await tick(60_000)
+    await page('pageshow')
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:10')
+  })
+
+  // The browser may freeze a page before React has rendered the pause, and
+  // later thaw it straight into pageshow.
+  it('runs again when the page is shown before its pause has rendered', async () => {
+    await mount()
+    await type(ROOT[0])
+    await tick(5_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'))
+      vi.setSystemTime(Date.now() + 60_000)
+      window.dispatchEvent(new Event('pageshow'))
+    })
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:10')
+  })
+
+  it('leaves alone a clock the player has not started, on a new board and after a reload', async () => {
+    await mount()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await page('pageshow')
+    await tick(20_000)
+    expect(clock()).toBe('Time 0:00')
+
+    await type(ROOT[0])
+    await tick(5_000)
+    act(() => root.unmount())
+    host.remove()
+    await mount()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await tick(20_000)
+    expect(clock()).toBe('Time 0:05')
+  })
+
+  it('stays stopped on a finished board, and keeps the time it was saved with', async () => {
+    await mount()
+    await type(ROOT[0])
+    await tick(5_000)
+    await setVisibility('hidden')
+    await tick(60_000)
+    await setVisibility('visible')
+    await tick(5_000)
+    await press('Escape')
+    for (const w of PZ.words) { await type(w); await press('Enter') }
+    expect(saveResult).toHaveBeenCalledTimes(1)
+    expect(saveResult.mock.calls[0][0]).toMatchObject({ completed: true, score: 10 })
+
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await page('pageshow')
+    await tick(20_000)
+    expect(clock()).toBe('Time 0:10')
+    expect(saved().acc).toBe(10_000)
+  })
+
+  // As in Mines, the open Archive does not stop the clock.
+  it('comes back running under the open Archive too', async () => {
+    await mount()
+    await type(ROOT[0])
+    await click(named('Archive'))
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    await tick(5_000)
+    await setVisibility('hidden')
+    await tick(60_000)
+    await setVisibility('visible')
+    await tick(5_000)
+    expect(clock()).toBe('Time 0:10')
+  })
+})
+
+describe('the toast', () => {
+  it('slides in on the page’s centre: its entrance keeps the -50% shift throughout', async () => {
+    await mount()
+    const entrance = styles().match(/\.sc-toast\{[^}]*animation:(\w+)/)[1]
+    const steps = styles().match(new RegExp(`@keyframes ${entrance}\\{(.*)\\}`))[1].match(/transform:[^;}]+/g)
+    expect(steps).toHaveLength(2)
+    for (const step of steps) expect(step).toMatch(/^transform:translate\(-50%,/)
   })
 })
