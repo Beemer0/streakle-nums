@@ -163,6 +163,7 @@ describe('archived World Cup pool', () => {
     expect(text()).toContain('The World Cup 2026 pool has ended')
     expect(text()).toContain('Sign in')
     expect(host.querySelector('header.gs-top a.gs-signin').getAttribute('href')).toBe('/login')
+    expect(host.querySelector('.ad-ask')).toBeNull() // the pools have no ads
   })
 
   it('sits in the site frame: top bar, title and footer', async () => {

@@ -118,10 +118,12 @@ describe('an unknown URL', () => {
     // It has PageShell's top bar (with Sign in), so no floating banner.
     expect(host.querySelector('.sign-in-banner')).toBeNull()
     expect(host.querySelector('header .gs-signin')).not.toBeNull()
+    expect(host.querySelector('.ad-ask')).toBeNull() // nor any ads to ask about
   })
 
-  it('leaves the floating Sign in link to Home', async () => {
+  it('leaves the floating Sign in link, and the pinned ad question, to Home', async () => {
     await renderAt('/')
     await vi.waitFor(() => expect(host.querySelector('.sign-in-banner')).not.toBeNull())
+    expect(host.querySelector('.ad-ask-pinned')).not.toBeNull()
   })
 })

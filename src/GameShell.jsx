@@ -45,7 +45,7 @@ export function TopBar({ showAccount = true }) {
  * The footer every framed page ends with.
  *
  * @param {object} props
- * @param {boolean} [props.showAdAsk] - false leaves out the ad question
+ * @param {boolean} [props.showAdAsk] - false leaves out the ad question (PageShell's pages)
  */
 export function ShellFooter({ showAdAsk = true }) {
   return (

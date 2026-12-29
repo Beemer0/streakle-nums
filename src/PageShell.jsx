@@ -12,10 +12,12 @@ import { TopBar, ShellFooter } from './GameShell'
  * @param {string} [props.date] - the muted line under that (a game's puzzle date)
  * @param {number} [props.width] - the content column's max width, px
  * @param {boolean} [props.showAccount] - false leaves the top bar's account side empty
- * @param {boolean} [props.showAdAsk] - false leaves the ad question out of the footer
+ * @param {boolean} [props.showAdAsk] - puts the ad question in the footer. Off, as
+ *   ads never load on these pages (AD_PATHS in ads.js), but for the privacy
+ *   page, which has a switch of its own.
  * @param {import('react').ReactNode} props.children - the page's content
  */
-export default function PageShell({ title, subtitle, date, width = 640, showAccount = true, showAdAsk = true, children }) {
+export default function PageShell({ title, subtitle, date, width = 640, showAccount = true, showAdAsk = false, children }) {
   return (
     <div className="gs gs-page">
       <TopBar showAccount={showAccount} />

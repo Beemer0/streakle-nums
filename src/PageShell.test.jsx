@@ -67,14 +67,15 @@ describe('PageShell', () => {
     expect(host.querySelector('[aria-label="Account menu"]')).not.toBeNull()
   })
 
-  it('asks about ads in its footer, unless told not to (the privacy page)', async () => {
-    await render(null, { title: 'POOL HISTORY' })
+  it('keeps the ad question out of its footer, for guests and members, unless a page wants it', async () => {
+    for (const user of [null, member]) {
+      await render(user, { title: 'POOL HISTORY' })
+      expect(host.querySelector('.ad-ask')).toBeNull()
+      expect(host.querySelector('footer.gs-foot a').getAttribute('href')).toBe('/privacy')
+      cleanup()
+    }
+    await render(null, { title: 'A PAGE WITH ADS', showAdAsk: true })
     expect(host.querySelector('footer .ad-ask')).not.toBeNull()
-    cleanup()
-
-    await render(null, { title: 'PRIVACY POLICY', showAdAsk: false })
-    expect(host.querySelector('.ad-ask')).toBeNull()
-    expect(host.querySelector('footer.gs-foot a')).not.toBeNull()
   })
 
   it('leaves the account side empty when asked (the sign-in page)', async () => {

@@ -91,6 +91,8 @@ describe('GameShell landmarks', () => {
     expect(footer.closest('main, article, aside, nav, section')).toBeNull()
     expect(main.querySelector('h1').textContent).toBe('WORDS')
     expect(main.textContent).toContain('The board')
+    // The games have ads, so their footer asks whether they may load.
+    expect(footer.querySelector('.ad-ask')).not.toBeNull()
   })
 
   it('keeps a game\'s extra class on the page wrapper, around all three', async () => {
@@ -131,6 +133,8 @@ describe('PageShell landmarks', () => {
     expect(header.querySelector('[aria-label="Account menu"]')).not.toBeNull()
     expect(main.querySelector('h1').textContent).toBe('POOL HISTORY')
     expect(main.textContent).toContain('The page')
+    // These pages have no ads, so there is nothing to ask.
+    expect([...footer.children].map(el => el.getAttribute('href'))).toEqual(['/privacy'])
   })
 })
 

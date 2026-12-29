@@ -26,8 +26,9 @@ const ASK = {
 
 /**
  * Asks a visitor who hasn't chosen yet whether ads may load; nothing after
- * that. On Home it stays in view at the bottom of the screen. The other pages
- * put it in their footer, where it can't cover a game's controls.
+ * that. On Home it stays in view at the bottom of the screen. The games put it
+ * in their footer, where it can't cover their controls. The other pages leave
+ * it out: they have no ads, or (Privacy) a switch of their own.
  *
  * @param {object} props
  * @param {boolean} [props.isPinned] - keep it at the bottom of the screen

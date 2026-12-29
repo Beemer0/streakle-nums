@@ -70,10 +70,15 @@ describe('sign-in page in a normal browser', () => {
       html.push(host.innerHTML)
       act(() => root.unmount()); host.remove(); root = null
     }
-    // useId hands out a new id on every mount.
-    const pages = html.map(h => h.replace(/\b_r_\w+_/g, 'id'))
-    expect(pages[1]).toBe(pages[0])
-    expect(pages[2]).toBe(pages[0])
+    expect(html[1]).toBe(html[0])
+    expect(html[2]).toBe(html[0])
+  })
+
+  it.each(['chromeWindows', 'instagramIphone'])('asks nothing about ads, which never load here (%s)', async (browser) => {
+    await render(UA[browser])
+    expect(host.querySelector('.ad-ask')).toBeNull()
+    expect(host.textContent).not.toMatch(/Google ads/)
+    expect(host.querySelector('footer a').getAttribute('href')).toBe('/privacy')
   })
 
   it('signs in with Google, back to this site', async () => {

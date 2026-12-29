@@ -87,6 +87,7 @@ const text = () => host.textContent
 const links = () => [...host.querySelectorAll('main a')].map(a => [a.getAttribute('href'), a.textContent])
 const headings = () => [...host.querySelectorAll('h2')].map(h => h.textContent)
 const POOL_NAMES = /Octagon|World Cup|Mehdi/
+const adQuestion = () => host.querySelector('.ad-ask')
 
 // Each test starts from a fresh page load: no cached memberships.
 beforeEach(() => {
@@ -108,6 +109,7 @@ describe('Pool History page', () => {
     expect(worldCup[1]).toMatch(/World Cup 2026.*Final results/)
     expect(text()).toContain('🏆 Won by Mehdi · 113 pts')
     expect(text()).toContain('You finished 3rd of 4 · 90 pts')
+    expect(adQuestion()).toBeNull() // no pool page has ads
     expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex')
   })
 
@@ -145,6 +147,7 @@ describe('Pool History page', () => {
     expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Try again')
     expect(text()).not.toMatch(POOL_NAMES)
     expect(text()).not.toMatch(/Pool History/i)
+    expect(adQuestion()).toBeNull()
     quiet.mockRestore()
   })
 
@@ -236,6 +239,7 @@ describe('membership lookup', () => {
     await render(newUser())
     expect(host.querySelector('[role="status"]').textContent).toBe('Loading…')
     expect(text()).not.toMatch(POOL_NAMES)
+    expect(adQuestion()).toBeNull()
     await act(async () => { release() })
     await flush()
     expect(headings()).toEqual(['Active', 'Past'])

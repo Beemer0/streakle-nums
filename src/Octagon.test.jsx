@@ -138,6 +138,7 @@ describe('Octagon pick\'em', () => {
     await render(null)
     expect(text()).toContain('Private UFC pick\'em')
     expect(host.querySelector('header.gs-top a.gs-signin').getAttribute('href')).toBe('/login')
+    expect(host.querySelector('.ad-ask')).toBeNull() // the pools have no ads
     expect(host.querySelector('input')).toBeNull()
   })
 })
