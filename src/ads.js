@@ -22,8 +22,7 @@ export function getAdChoice() {
 }
 
 /**
- * Records the choice and acts on it: 'yes' starts the ads; 'no' after they
- * ran reloads the page, since a running ad script can't be taken back out.
+ * Records the choice and acts on it: 'yes' loads the ads, 'no' stops them.
  *
  * @param {'yes' | 'no'} choice
  */
@@ -35,16 +34,15 @@ export function setAdChoice(choice) {
     unsaved = choice
   }
   window.dispatchEvent(new Event(CHANGED))
-  if (choice === 'yes') startAds()
-  else if (adScript()) {
-    dropAdCookies()
-    window.location.reload()
-  }
+  if (choice === 'yes') loadAds()
+  else stopAds()
 }
+
+const isChoiceEvent = (e) => e.key === CHOICE_KEY || e.key === null // null: all of storage was cleared
 
 /** For useSyncExternalStore: hears a choice made here or in another tab. */
 export function subscribeAdChoice(onChange) {
-  const onStorage = (e) => { if (e.key === CHOICE_KEY) onChange() }
+  const onStorage = (e) => { if (isChoiceEvent(e)) onChange() }
   window.addEventListener(CHANGED, onChange)
   window.addEventListener('storage', onStorage)
   return () => {
@@ -53,8 +51,33 @@ export function subscribeAdChoice(onChange) {
   }
 }
 
-/** Loads the ads if they are allowed, after the page's own load event. */
+/**
+ * Called once, as the page starts: loads the ads if they are allowed, and
+ * stops them if they are turned off elsewhere (another tab, or a later page
+ * before the Back button brings this one back just as it was).
+ */
 export function startAds() {
+  window.addEventListener('storage', (e) => { if (isChoiceEvent(e)) stopUnlessAllowed() })
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return
+    window.dispatchEvent(new Event(CHANGED))
+    stopUnlessAllowed()
+  })
+  // Without a yes, no ad cookie may stay, whichever visit left it.
+  if (getAdChoice() === 'yes') loadAds()
+  else dropAdCookies()
+}
+
+const stopUnlessAllowed = () => { if (getAdChoice() !== 'yes') stopAds() }
+
+// A running ad script can't be taken back out, so the page is reloaded.
+function stopAds() {
+  dropAdCookies()
+  if (adScript()) window.location.reload()
+}
+
+// After the page's own load event.
+function loadAds() {
   if (document.readyState === 'complete') addAdScript()
   else window.addEventListener('load', addAdScript, { once: true })
 }

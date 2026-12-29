@@ -44,7 +44,7 @@ export function TopBar({ showAccount = true }) {
 /** The footer every framed page ends with. */
 export function ShellFooter() {
   return (
-    <footer className="gs-foot">
+    <footer className="gs-foot" tabIndex={-1}>
       <AdAsk />
       <a href="/privacy">Privacy Policy / Politique de confidentialité</a>
     </footer>

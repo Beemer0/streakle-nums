@@ -28,8 +28,18 @@
   margin: 24px auto 0;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
-/* A focused row must not end up under it. */
+/* A focused row must not end up under it. It takes 234px at most on a phone
+   (in French, 320px wide) and 177px wider than that. */
 html:has(.ad-ask-pinned) { scroll-padding-bottom: 190px; }
+@media (max-width: 520px) {
+  html:has(.ad-ask-pinned) { scroll-padding-bottom: 245px; }
+}
+/* On a screen this short (a phone on its side, a page zoomed to 400%) it
+   would cover most of the page, so it waits at the end instead. */
+@media (max-height: 420px) {
+  .ad-ask-pinned { position: static; }
+  html:has(.ad-ask-pinned) { scroll-padding-bottom: 0; }
+}
 
 /* Both answers look the same on purpose: neither is the "right" one. */
 .ad-ask-buttons { display: flex; flex-direction: column; gap: 8px; }

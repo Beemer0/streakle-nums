@@ -199,7 +199,7 @@ export default function Home() {
       </main>
 
       {/* ── Footer ── */}
-      <footer style={{ textAlign: 'center', fontSize: 12 }}>
+      <footer tabIndex={-1} style={{ textAlign: 'center', fontSize: 12 }}>
         <a href="/privacy" style={{ color: 'var(--text-2)', textDecoration: 'none', transition: 'color 0.15s' }}
           onMouseOver={e => e.currentTarget.style.color = 'var(--gold)'}
           onMouseOut={e => e.currentTarget.style.color = 'var(--text-2)'}

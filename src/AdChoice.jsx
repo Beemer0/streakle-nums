@@ -37,10 +37,10 @@ export function AdAsk({ isPinned = false }) {
   const t = ASK[lang]
 
   // The clicked button goes away with the question, so focus moves to the
-  // footer's privacy link, its neighbour (a tap doesn't scroll to it).
+  // footer (a tap doesn't scroll to it). Not to a link in it: Words leaves
+  // Enter to a focused link, so the next guess typed would open that page.
   const choose = (e, choice) => {
-    const isTap = e.detail > 0
-    document.querySelector('footer > a[href="/privacy"]')?.focus({ preventScroll: isTap })
+    document.querySelector('footer')?.focus({ preventScroll: e.detail > 0 })
     setAdChoice(choice)
   }
 

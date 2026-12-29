@@ -400,6 +400,19 @@ describe('Words: Enter on a focused page button with letters typed (F160)', () =
     expect(live()).toBe('')
   })
 
+  it('submits the guess typed right after the ad question is answered', async () => {
+    // The question takes its focused button away with it; were focus left on a
+    // link, Enter would follow that instead.
+    await mount()
+    await pointerPress([...host.querySelectorAll('.ad-ask button')].find(b => b.textContent === 'No ads'))
+    expect(host.querySelector('.ad-ask')).toBeNull()
+    for (const letter of MISSES[0]) await press(letter, document.activeElement)
+    const enter = await enterOn(document.activeElement)
+    await tick(2000)
+    expect(enter.defaultPrevented).toBe(false)
+    expect(live()).toBe(`${rowResult(0, MISSES[0])}. 5 guesses left.`)
+  })
+
   it('submits the guess typed on the page itself, the way a browser sends keys with nothing focused', async () => {
     // A real keydown with no control focused targets <body>, not window (which
     // the other tests use); Enter there threw on a null control and never

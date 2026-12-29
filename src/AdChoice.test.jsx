@@ -51,8 +51,9 @@ describe('the ad question', () => {
     expect(store[KEY]).toBe(choice)
     expect(ask()).toBeNull()
     expect(document.querySelectorAll('script[src*="googlesyndication"]')).toHaveLength(scripts)
-    // Focus moves to the neighbouring link instead of being dropped.
-    expect(document.activeElement).toBe(host.querySelector('footer > a[href="/privacy"]'))
+    // Focus stays in the footer instead of being dropped, but on no control:
+    // Words and Scramble leave Enter to a focused link.
+    expect(document.activeElement).toBe(host.querySelector('footer'))
   })
 
   it.each(['yes', 'no'])('is not asked again after "%s"', async (choice) => {

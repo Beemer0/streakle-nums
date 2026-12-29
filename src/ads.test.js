@@ -13,7 +13,8 @@ const memoryStorage = () => {
 }
 
 // The module remembers a choice storage couldn't keep, so each test loads its own.
-let ads
+// Its page-long listeners go with it.
+let ads, listeners
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const adScripts = () => [...document.querySelectorAll('script[src*="googlesyndication"]')]
 const pageIs = (state) => vi.spyOn(document, 'readyState', 'get').mockReturnValue(state)
@@ -22,10 +23,14 @@ beforeEach(async () => {
   // The script tag is what's under test; happy-dom never fetches it.
   window.happyDOM.settings.handleDisabledFileLoadingAsSuccess = true
   vi.stubGlobal('localStorage', memoryStorage())
+  listeners = []
+  const listen = window.addEventListener.bind(window)
+  vi.spyOn(window, 'addEventListener').mockImplementation((...args) => { listeners.push(args); listen(...args) })
   vi.resetModules()
   ads = await import('./ads.js')
 })
 afterEach(() => {
+  listeners.forEach(args => window.removeEventListener(...args))
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   adScripts().forEach(s => s.remove())
@@ -117,9 +122,63 @@ describe('the choice', () => {
     expect(document.cookie).toBe('mine=1')
   })
 
-  it('turned off when no ads ran, does not reload', () => {
+  it('turned off when no ads ran here, drops their cookies without a reload', () => {
+    // Ads may have run in another tab, or before they were opt-in.
     const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    document.cookie = '__gads=1; path=/'
     ads.setAdChoice('no')
     expect(reload).not.toHaveBeenCalled()
+    expect(document.cookie).not.toContain('__gads')
+  })
+
+  it.each([null, 'no'])('drops ad cookies left from before when a page opens with the choice %s', (stored) => {
+    if (stored) localStorage.setItem('streakle-ads', stored)
+    document.cookie = '__gpi=1; path=/'
+    ads.startAds()
+    expect(document.cookie).not.toContain('__gpi')
+  })
+
+  describe('turned off somewhere else', () => {
+    const inAnotherTab = (choice, key = 'streakle-ads') => {
+      if (choice) localStorage.setItem('streakle-ads', choice)
+      window.dispatchEvent(new StorageEvent('storage', { key }))
+    }
+    let reload
+    beforeEach(() => {
+      reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+      pageIs('complete')
+      localStorage.setItem('streakle-ads', 'yes')
+      ads.startAds()
+      document.cookie = '__gads=1; path=/'
+    })
+
+    it('stops the ads here too', () => {
+      expect(adScripts()).toHaveLength(1)
+      inAnotherTab('no')
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(document.cookie).not.toContain('__gads')
+    })
+
+    it('stops them when the site\'s storage is cleared', () => {
+      vi.stubGlobal('localStorage', memoryStorage())
+      inAnotherTab(null, null)
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops them on a page the Back button brings back as it was', () => {
+      localStorage.setItem('streakle-ads', 'no')
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+      expect(reload).not.toHaveBeenCalled()
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves them alone while the choice is still yes, or another key changed', () => {
+      inAnotherTab('yes')
+      inAnotherTab(null, 'streakle-hc')
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+      expect(reload).not.toHaveBeenCalled()
+      expect(document.cookie).toContain('__gads')
+    })
   })
 })
