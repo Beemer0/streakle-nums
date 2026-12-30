@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act } from 'react'
+import { StrictMode, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from './AuthContext'
 import { generatePuzzle, boardCells, cellsOf, cellKey, hiddenCells, HINT_SECONDS, BOARD_WORDS } from './scramble/engine'
@@ -772,5 +772,108 @@ describe('the toast', () => {
     const steps = styles().match(new RegExp(`@keyframes ${entrance}\\{(.*)\\}`))[1].match(/transform:[^;}]+/g)
     expect(steps).toHaveLength(2)
     for (const step of steps) expect(step).toMatch(/^transform:translate\(-50%,/)
+  })
+})
+
+// As in Mines, the clock that was running when the player left today's board
+// for a replay runs again as soon as they are back.
+describe('the clock after an Archive replay', () => {
+  const pickDay = async (date) => {
+    await click(named('Archive'))
+    await tick(0)
+    await click(host.querySelector(`button[title="${date}"]`))
+    await tick(200)
+  }
+  const otherTabPlays = () => localStorage.setItem('streakle-scramble', JSON.stringify({ ...saved(), found: [0], acc: 20_000 }))
+
+  it('runs on at once, without waiting for a letter or a hint', async () => {
+    await mount()
+    await type(ROOT[0])
+    await tick(5_000)
+    await pickDay('2026-10-18')
+    await tick(60_000) // the replay's time is its own
+    await pickDay('2026-10-17') // by way of a second one
+    await tick(60_000)
+    const { acc } = saved()
+    expect(acc).toBeGreaterThanOrEqual(5_000)
+    expect(acc).toBeLessThan(6_000)
+
+    await pickDay(TODAY)
+    await tick(10_000)
+    await setVisibility('hidden')
+    expect(saved().acc).toBeGreaterThanOrEqual(acc + 10_000)
+    expect(saved().acc).toBeLessThan(acc + 11_000)
+    // And from there hiding and showing the page works as ever.
+    const before = saved().acc
+    await tick(60_000)
+    await setVisibility('visible')
+    await tick(5_000)
+    await setVisibility('hidden')
+    expect(saved().acc).toBe(before + 5_000)
+  })
+
+  it.each([
+    ['nobody had started', async () => {}, 'Time 0:00'],
+    ['reloaded and not touched since', async () => {
+      await type(ROOT[0])
+      await tick(5_000)
+      act(() => root.unmount())
+      host.remove()
+      await mount()
+    }, 'Time 0:05'],
+    ['another tab has played on since', async () => { await type(ROOT[0]) }, 'Time 0:20', otherTabPlays],
+  ])('stays stopped on a board %s', async (_, start, shown, meanwhile = () => {}) => {
+    await mount()
+    await start()
+    await pickDay('2026-10-18')
+    meanwhile()
+    await pickDay(TODAY)
+    await tick(20_000)
+    expect(clock()).toBe(shown)
+  })
+
+  it('stays stopped on the new day’s board, picked past midnight', async () => {
+    await mount()
+    await type(ROOT[0])
+    await pickDay('2026-10-18')
+    vi.setSystemTime(new Date(2026, 9, 22, 0, 5))
+    await pickDay('2026-10-22')
+    expect(host.textContent).toContain('October 22, 2026')
+    await tick(20_000)
+    expect(clock()).toBe('Time 0:00')
+  })
+
+  it.each([
+    ['finished', 6],
+    ['half played', 2],
+  ])('stays stopped on the new day’s board another tab has %s', async (_, words) => {
+    const NEXT = '2026-10-22'
+    const pz = generatePuzzle(NEXT)
+    await mount()
+    await type(ROOT[0])
+    vi.setSystemTime(new Date(2026, 9, 22, 0, 5))
+    const theirs = { v: 2, date: NEXT, sig: `${pz.pool}:${pz.words.join(',')}`, found: pz.words.map((_, i) => i).slice(0, words), hinted: [], hints: 0, acc: 100_000 }
+    localStorage.setItem('streakle-scramble', JSON.stringify(theirs))
+    await pickDay(NEXT)
+    await tick(20_000)
+    expect(clock()).toBe('Time 1:40')
+    await setVisibility('hidden')
+    expect(saved()).toEqual(theirs)
+  })
+
+  it('runs in development too, where React mounts every board twice', async () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => {
+      root.render(<StrictMode><AuthContext.Provider value={{ user: USER, signOut() {} }}><ScrambleGame /></AuthContext.Provider></StrictMode>)
+    })
+    await type(ROOT[0])
+    await pickDay('2026-10-18')
+    await pickDay(TODAY)
+    const before = saved().acc
+    await tick(10_000)
+    await setVisibility('hidden')
+    expect(saved().acc).toBeGreaterThanOrEqual(before + 10_000)
   })
 })

@@ -228,6 +228,9 @@ export default function Scramble() {
   useSeo(PAGE_SEO.scramble)
   const [showArchive, setShowArchive] = useState(false)
   const { seedDate, isToday, boardKey, selectDate } = useBoardDate()
+  // The live board's day and the slot's text when it was left for a replay with
+  // its clock running, else null: that clock runs again once the board is back.
+  const leftRunningRef = useRef(null)
   const [hc, setHc] = useState(readHc)
 
   const toggleHc = () => setHc(v => {
@@ -249,7 +252,7 @@ export default function Scramble() {
       <style>{css}</style>
 
       {/* Keyed by date: a new puzzle is a fresh board, never a stale one. */}
-      <ScrambleBoard key={boardKey} seedDate={seedDate} isToday={isToday} palette={hc ? PALETTE_HC : PALETTE} keysBlocked={showArchive} />
+      <ScrambleBoard key={boardKey} seedDate={seedDate} isToday={isToday} palette={hc ? PALETTE_HC : PALETTE} keysBlocked={showArchive} leftRunningRef={leftRunningRef} />
 
 
       {showArchive && (
@@ -263,7 +266,7 @@ export default function Scramble() {
   )
 }
 
-function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
+function ScrambleBoard({ seedDate, isToday, palette, keysBlocked, leftRunningRef }) {
   const pz = useMemo(() => generatePuzzle(seedDate), [seedDate])
   const cells = useMemo(() => boardCells(pz), [pz])
   const { order: wordOrder, num } = useMemo(() => wordNumbers(pz), [pz])
@@ -284,7 +287,7 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   const shakeTimer = useRef(null)            // pending clear of a rejected guess
   const resultRef = useRef(null)
   const wasDone = useRef(null)
-  const pausedByHiding = useRef(false)       // a running clock the hidden page stopped
+  const pausedByHiding = useRef(false)       // a running clock that hiding the page (or leaving the board) stopped
   const lastWrite = useRef(null)             // the slot's text after this tab's last write
 
   const { found, hinted, hints, acc } = g
@@ -516,8 +519,22 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked }) {
   }, [tookOver])
 
   const pauseRef = useRef(pause)
-  useEffect(() => { pauseRef.current = pause })
-  useEffect(() => () => pauseRef.current(), [])
+  const resumeRef = useRef(resume)
+  useEffect(() => { pauseRef.current = pause; resumeRef.current = resume })
+  // Leaving for an Archive replay stops today's clock; coming back starts it
+  // again (as in Mines), unless another tab has played the board on since.
+  useEffect(() => {
+    if (!isToday) return () => pauseRef.current()
+    const left = leftRunningRef.current
+    if (left?.date === seedDate && left.text === storedCheckpoint(CHECKPOINT_KEY) && readCheckpoint(seedDate, pz, cells)) {
+      pausedByHiding.current = true
+      resumeRef.current()
+    }
+    return () => {
+      pauseRef.current()
+      leftRunningRef.current = pausedByHiding.current ? { date: seedDate, text: storedCheckpoint(CHECKPOINT_KEY) } : null
+    }
+  }, [isToday, seedDate, pz, cells, leftRunningRef])
 
   useEffect(() => {
     const onVis = () => (document.visibilityState === 'hidden' ? pause() : resume())
