@@ -320,8 +320,11 @@ Work happens in one session now; everything earlier is on `master`. The IDs
   - A move in a tab left behind on the same day still overwrites the checkpoint
     in Words, Link, Nums, Weave and the grids (Scramble and Mines ask first, see
     Mines), so a finished board can reopen there; the saved result can't change.
-  - Minor dependency updates (supabase-js, react and react-dom, plugin-react),
-    in a commit of their own; none was a security fix on 2026-12-29.
+  - Two updates wait for the owner's yes, for their size (gzip, measured
+    2026-12-29): React 19.3 (`~19.2.9` holds it back) adds 8.9 KB to `vendor`,
+    so to every page; supabase-js 2.121 adds 7 KB to its own chunk (2.106
+    already adds 1). Every other minor is in. `@vitest/coverage-v8` keeps
+    `vitest`'s major (4).
   - `public/og-image.png` still has six game dots, not nine (no generator in
     the repo).
   - Polish: back from an Archive replay, Scramble's clock waits for the next
