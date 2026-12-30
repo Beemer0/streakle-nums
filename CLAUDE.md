@@ -99,7 +99,8 @@ puzzles every day; signed-in players build streaks.
   (`getSupabase()`: the client loads on first use, outside the entry chunk — code
   on Home's first paint must use it, never import `./supabase` statically;
   `mayHaveSession()` lets a guest's page render without waiting for the
-  session read), `analytics.js` (strips
+  session read, and `AuthProvider` stops waiting for one after
+  `SESSION_WAIT_MS`, 5 s; a session that comes later still signs in), `analytics.js` (strips
   the hash and OAuth params from Vercel Analytics URLs), `saveResult.js`, `useStreak.js`,
   `streak.js` (`streakStatus(results, today)`, the one streak rule Home,
   the games and the Archive share: a streak lives until the end of the
@@ -114,6 +115,16 @@ puzzles every day; signed-in players build streaks.
   imports it dynamically after the board paints and holds an early guess,
   unspent, until it arrives, so a test that submits a miss must first await
   `vi.dynamicImportSettled()`).
+- supabase-js 2.121: after about 25 s of failed token refreshes it stops trying
+  for a minute, and sends the player's requests with the publishable key, as a
+  guest's; RLS answers those with no rows and no error. `supabase.js`'s
+  `global.fetch` refuses them (401) while a session is stored, so pages show
+  their load error instead of an empty streak or calendar. Tabs no longer share
+  a lock: two that refresh at once both send the same refresh token, which works
+  only within Supabase Auth's reuse interval, so leave that dashboard setting at
+  its default (10 s). `supabaseClient.test.js` runs the real client against a
+  stubbed network and pins what the site needs from it: run it on any update
+  (2.110.2–2.118 forgot the session when a sign-out failed).
 - Accessibility helpers (every game and pool page targets WCAG 2.2 AA; the
   `*.a11y.test.jsx` suites pin names, states, announcements and focus):
   `useAnnouncer.jsx` (`const [announce, liveRegion] = useAnnouncer()` — one
@@ -323,11 +334,9 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
   - Octagon: rules copy (F104).
-  - Two updates wait for the owner's yes, for their size (gzip, measured
-    2026-12-29): React 19.3 (`~19.2.9` holds it back) adds 8.9 KB to `vendor`,
-    so to every page; supabase-js 2.121 adds 7 KB to its own chunk (2.106
-    already adds 1), and only the lockfile holds it back, so no plain
-    `npm update`. Every other minor is in. `@vitest/coverage-v8` keeps
+  - React 19.3 waits for the owner's yes, for its size: it adds 8.9 KB (gzip,
+    measured 2026-12-29) to `vendor`, so to every page. `~19.2.9` holds it
+    back. Every other minor is in. `@vitest/coverage-v8` keeps
     `vitest`'s major (4).
   - `public/og-image.png` still has six game dots, not nine (no generator in
     the repo).
