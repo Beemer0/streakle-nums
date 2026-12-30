@@ -43,7 +43,7 @@ export default function LoginPage() {
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '40px 32px', maxWidth: 340, width: '100%', margin: '40px auto 0', textAlign: 'center' }}>
           <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>Save your progress</div>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 32 }}>Sign in to track your streaks and unlock the archive</div>
-          <button onClick={handleGoogleLogin} disabled={loading} style={{
+          <button type="button" onClick={handleGoogleLogin} disabled={loading} style={{
             width: '100%', background: '#fff', border: 'none', borderRadius: 8,
             padding: '12px 24px', fontSize: 15, fontWeight: 600, color: 'var(--bg)',
             cursor: loading ? 'default' : 'pointer',

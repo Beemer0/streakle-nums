@@ -102,7 +102,7 @@ function LoadError() {
     <PageShell>
       <div role="alert" style={{ marginTop: 40, fontSize: 14, color: 'var(--text-2)' }}>
         Couldn't load this page.
-        <button onClick={() => window.location.reload()} style={{
+        <button type="button" onClick={() => window.location.reload()} style={{
           display: 'block', marginTop: 12, background: 'none', cursor: 'pointer',
           border: '1px solid rgba(var(--gold-rgb),0.35)', borderRadius: 6,
           color: GOLD, fontSize: 13, fontWeight: 600, padding: '7px 14px',

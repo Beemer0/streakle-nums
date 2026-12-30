@@ -42,7 +42,7 @@ export default class ErrorBoundary extends Component {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
-          <button
+          <button type="button"
             onClick={() => window.location.reload()}
             style={{
               background: 'var(--gold)', color: 'var(--bg)', border: 'none',

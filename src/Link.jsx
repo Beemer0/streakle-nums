@@ -594,10 +594,10 @@ function LinkBoard({ seedDate, isToday }) {
 
       {!gameOver && !won && (
         <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
-          <button onClick={clearSelection} disabled={animating} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--gold)', cursor: 'pointer', fontSize: 14, padding: '8px 20px', fontWeight: 600 }}>
+          <button type="button" onClick={clearSelection} disabled={animating} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--gold)', cursor: 'pointer', fontSize: 14, padding: '8px 20px', fontWeight: 600 }}>
             Deselect
           </button>
-          <button onClick={handleSubmit} disabled={selected.length !== 4 || animating} style={{
+          <button type="button" onClick={handleSubmit} disabled={selected.length !== 4 || animating} style={{
             background: selected.length === 4 && !animating ? 'var(--gold)' : 'var(--surface)',
             border: 'none', borderRadius: 8,
             color: selected.length === 4 && !animating ? 'var(--bg)' : 'var(--faint)',

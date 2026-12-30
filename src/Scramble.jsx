@@ -631,10 +631,10 @@ function ScrambleBoard({ seedDate, isToday, palette, keysBlocked, leftRunningRef
             ))}
           </div>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', padding: '0 16px' }}>
-            <button className="sc-ctl" onClick={(e) => { blurAfterClick(e); shuffle() }} aria-label="Shuffle letters">🔀</button>
-            <button className="sc-ctl" onClick={(e) => { blurAfterClick(e); backspace() }} aria-disabled={!guess.length} aria-label="Delete last letter">⌫</button>
-            <button className="sc-ctl sc-ctl-primary" onClick={(e) => { blurAfterClick(e); submit() }} aria-disabled={!guess.length}>Enter</button>
-            <button className="sc-ctl" onClick={(e) => { blurAfterClick(e); hint() }}>💡 Hint (+{HINT_SECONDS}s)</button>
+            <button type="button" className="sc-ctl" onClick={(e) => { blurAfterClick(e); shuffle() }} aria-label="Shuffle letters">🔀</button>
+            <button type="button" className="sc-ctl" onClick={(e) => { blurAfterClick(e); backspace() }} aria-disabled={!guess.length} aria-label="Delete last letter">⌫</button>
+            <button type="button" className="sc-ctl sc-ctl-primary" onClick={(e) => { blurAfterClick(e); submit() }} aria-disabled={!guess.length}>Enter</button>
+            <button type="button" className="sc-ctl" onClick={(e) => { blurAfterClick(e); hint() }}>💡 Hint (+{HINT_SECONDS}s)</button>
           </div>
         </>
       )}

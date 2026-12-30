@@ -704,8 +704,8 @@ export default function Mines() {
           <span style={{ fontSize: 14, fontWeight: 700, color: INK, minWidth: 52 }}>💣 {minesLeft}</span>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 700, color: INK, minWidth: 64 }} aria-label={`Time ${formatTime(rungMs)}`}>⏱ {formatTime(rungMs)}</span>
           <div className="mn-seg" role="group" aria-label="Tap action">
-            <button aria-pressed={mode === 'dig'} onClick={() => { setMode('dig'); announce('Dig mode.') }}>⛏ Dig</button>
-            <button aria-pressed={mode === 'flag'} onClick={() => { setMode('flag'); announce('Flag mode.') }}>🚩 Flag</button>
+            <button type="button" aria-pressed={mode === 'dig'} onClick={() => { setMode('dig'); announce('Dig mode.') }}>⛏ Dig</button>
+            <button type="button" aria-pressed={mode === 'flag'} onClick={() => { setMode('flag'); announce('Flag mode.') }}>🚩 Flag</button>
           </div>
         </div>
 
@@ -738,7 +738,7 @@ export default function Mines() {
 
         {phase === 'cleared' && (
           <div style={{ textAlign: 'center', margin: '16px 0 4px', animation: 'mnSlideUp 0.4s ease' }}>
-            <button ref={nextRef} onClick={nextRung} style={{ background: GOLD, color: 'var(--bg)', border: 'none', borderRadius: 8, padding: '10px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+            <button type="button" ref={nextRef} onClick={nextRung} style={{ background: GOLD, color: 'var(--bg)', border: 'none', borderRadius: 8, padding: '10px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
               onMouseOver={e => e.currentTarget.style.background = 'var(--gold-hover)'}
               onMouseOut={e => e.currentTarget.style.background = GOLD}>
               Next: {RUNGS[rung + 1].label} →
