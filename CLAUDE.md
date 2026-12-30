@@ -145,6 +145,15 @@ puzzles every day; signed-in players build streaks.
   localStorage (`streakle-<game>`, never replaced by an older day's), so a
   reload never refunds a move or wipes a finished board; because the outbox
   write comes first, "saveResult, then checkpoint the finish" can't lose a day.
+  Two tabs on the same day share that slot, and the one played last holds the
+  day: before it plays a move, and as soon as it is looked at again, a tab asks
+  whether another has written there (`storedElsewhere` in `checkpointSlot.js`)
+  and then shows that board instead of playing over it. Words, Link, Nums,
+  Weave and the grids do it through `useOtherTab.js`; Mines and Scramble, with
+  a clock to settle, have their own `tookOver()`. **Any new write must ask
+  first**, and `noteWrite()` after it, or the tab's own write looks like
+  another's. A move still landing (a reveal, a fly-in, a swap) lands first, and
+  an Archive replay never reads the slot.
 - Tests live next to the code as `*.test.js` (`evaluate.test.js`, `streak.test.js`,
   `mines/engine.test.js`, `weave/engine.test.js`, `scramble/engine.test.js`,
   `scramble/schedule.test.js`, `words/schedule.test.js`, `rotationSchedule.test.js`,
@@ -314,23 +323,16 @@ Work happens in one session now; everything earlier is on `master`. The IDs
     screenshot, or ship a tile-squareness fallback anyway.
 - **Code backlog:**
   - Octagon: rules copy (F104).
-  - Nums: almost every board has other arrangements that also satisfy its rows,
-    columns and sums, but only the hidden one counts, and the how-to doesn't
-    say so (see the Nums section).
-  - A move in a tab left behind on the same day still overwrites the checkpoint
-    in Words, Link, Nums, Weave and the grids (Scramble and Mines ask first, see
-    Mines), so a finished board can reopen there; the saved result can't change.
   - Two updates wait for the owner's yes, for their size (gzip, measured
     2026-12-29): React 19.3 (`~19.2.9` holds it back) adds 8.9 KB to `vendor`,
     so to every page; supabase-js 2.121 adds 7 KB to its own chunk (2.106
-    already adds 1). Every other minor is in. `@vitest/coverage-v8` keeps
+    already adds 1), and only the lockfile holds it back, so no plain
+    `npm update`. Every other minor is in. `@vitest/coverage-v8` keeps
     `vitest`'s major (4).
   - `public/og-image.png` still has six game dots, not nine (no generator in
     the repo).
-  - Polish: back from an Archive replay, Scramble's clock waits for the next
-    letter or hint (Mines restarts at once); Link #50's STORM is a pun on
-    "Halle ___".
-  - Coverage measured 95.3 / 90.6 / 95.6 / 97.5 on 2026-12-29 (gate: 94 / 89 /
+  - Polish: Link #50's STORM is a pun on "Halle ___".
+  - Coverage measured 95.4 / 90.8 / 95.7 / 97.6 on 2026-12-29 (gate: 94 / 89 /
     94 / 96.5); `Mines.jsx` and `Bracket.jsx` have the most left.
 
 ## World Cup 2026 bracket pool (`/bracket`) — ARCHIVED 2026-10-20
@@ -475,7 +477,8 @@ A swap is saved as it is made, before its flight, so a reload never refunds it.
   scramble, budget or PAR, a board repeated from the cutover, or > 25 ms);
   extend `--days` before 2031. `--dump DATE` prints a board with its PAR.
 - The stated rules don't pin down one answer: in a sample of 339 days, at least
-  336 have another arrangement that satisfies them. Only green tells them apart.
+  336 have another arrangement that satisfies them. Only green tells them apart,
+  and the how-to says so.
 
 ## Mines — daily no-guess minesweeper ladder (`/mines`)
 Three date-seeded boards a day (Easy 9×9/10, Medium 10×14/22, Hard 10×24/48)
@@ -507,11 +510,10 @@ mine writes `completed: false`. `game_results.score` = seconds,
   today's dug cells are held in memory only (`heldToday`) and come back, clock
   running, if the checkpoint hasn't changed meanwhile. A hidden tab pauses the
   clock and `resume()` restarts it when the page is visible again.
-  Two tabs share the slot and the one played last holds the day: before it
-  writes, digs or restarts its clock, a tab asks `tookOver()` (Scramble has the
-  same, both on `storedElsewhere` in `checkpointSlot.js`) and shows the slot's
-  ladder if another tab cleared a rung, hit a mine or ended the day (its clock
-  alone never costs a half-dug board). Any new write must ask first.
+  Two tabs (see "Saving a day"): before it writes, digs or restarts its clock, a
+  tab asks `tookOver()` and shows the slot's ladder if another tab cleared a
+  rung, hit a mine or ended the day (its clock alone never costs a half-dug
+  board).
   The board is a delegated-handler WAI-ARIA grid (roving tabindex, arrows,
   Enter does what a tap does — digs, or flags in Flag mode — F flags, and keys
   with Ctrl/Cmd/Alt pass through to the browser; tap/hold/right-click on
@@ -624,7 +626,9 @@ whose cells all fill in counts as found. Score = active time + hint penalty;
   archive replays never touch it or call `saveResult`; a board finished just
   past midnight saves under the day it was dealt. Keyed by date like Weave;
   the clock pauses when hidden and on unmount, and runs again when the page is
-  shown if hiding it was what paused it; honours `streakle-hc`.
+  shown, or the board is back from an Archive replay (`leftRunningRef`), if
+  that was what paused it; a page load waits for the first letter or hint;
+  honours `streakle-hc`.
 - Keyboard: the page's Enter shortcut submits the word, except on a focused
   control (button, link, switch), which Enter activates; typing a letter
   moves focus off such a control first, so "type, then Enter" always
