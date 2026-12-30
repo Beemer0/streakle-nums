@@ -78,7 +78,8 @@ puzzles every day; signed-in players build streaks.
   column (no `title` = the page names nothing yet). Every page but Home has a
   top bar, so `SignInBanner` (pinned to the top-right corner; it scrolls away
   with the page, like the account menu) shows only on `/`. `NotFound.jsx`
-  (the `path="*"` route) is a PageShell page too.
+  (the `path="*"` route) is a PageShell page too. Its footer leaves the ad
+  question out (`showAdAsk` is false by default; see "Ads and consent").
 - `ResultCard.jsx` (+ `.css`) is every game's end-of-game card: outcome
   title, the game's own stats as children (`.rc-headline` / `.rc-detail`),
   then Share and "Next: GAME →". Its `ShareButton` owns the share-sheet →
@@ -230,9 +231,11 @@ puzzles every day; signed-in players build streaks.
   play, `SearchPanel` the search, `checkpoint.js` the saved board,
   `gridCss.js` the layout under the game's class prefix). A pick closes the
   match list and shortens the page, so Submit, another cell or the footer's
-  link can come up under the finger: `SearchPanel` stops every press and click
-  on the page within 500 ms of a tap on a match (`isSecondTap` in `doubleTap.js`,
-  shared with `AdAsk`; never the keyboard's). A module in
+  link can come up under the finger: `SearchPanel` stops any press or click
+  within 500 ms and 32 px of a tap on a match (`isSecondTap` in `doubleTap.js`;
+  never the keyboard's), so a quick one elsewhere on the page counts. Compare
+  `spotOf`s, never raw `clientX`/`clientY`: closing a phone's keyboard slides
+  the page under a still finger. A module in
   `src/grid/` must never import a game's answers, or all three pages load them
   (`GridGame.test.jsx`), and two names there must not differ only by case.
   Search (`src/grid/search.js`, `createNameSearch`, built once per page)
@@ -657,7 +660,10 @@ block.
 - `vercel.json` sends a `Content-Security-Policy-Report-Only` header on every
   path. It blocks nothing and has no report endpoint: violations only show in
   the browser console. A new outside host (images, API, script) must be added
-  to it. Enforcing it is a separate decision, after a look at real ads under it.
+  to it. Enforcing it is a separate decision, and not with this list of hosts:
+  Google changes its ad domains, so AdSense supports only a nonce-based policy
+  (support.google.com/adsense/answer/16283098, read 2026-12-29), and a nonce has
+  to be new for every request, which our static pages can't do.
 - `staticFiles.test.js` keeps `index.html`'s description, the icons, the
   manifest and `sitemap.xml` in step with `PAGE_SEO`. The icon is Barlow
   Condensed's S in gold on ink: `favicon.svg` plus 192/512 px, maskable and
@@ -688,21 +694,21 @@ only if `localStorage['streakle-ads']` is `'yes'`, and only where ads may run
 (below). Never put the script back in `index.html` (`ads.test.js` fails).
 - `AdChoice.jsx`: `AdAsk` is the question, shown until answered, in French
   when the browser is. Home pins it to the bottom of the screen (sticky, so it
-  takes its own room at the page's end); every other page has it in
-  `ShellFooter`, where it can't cover a game's controls, except `/privacy`
-  (`showAdAsk={false}`), which has `AdSetting`, the switch, instead. Turning ads off drops their first-party cookies and
-  reloads every open tab they run in (also a page the Back button revives),
-  because a running ad script can't be removed. Answering moves focus to the
-  footer, never to a link: Words leaves Enter to a focused link. A tap within
-  500 ms of one elsewhere is no answer (a double tap on a grid's match list
-  could land on it).
+  takes its own room at the page's end); the games have it in `ShellFooter`,
+  where it can't cover their controls. The PageShell pages leave it out: they
+  have no ads, or (`/privacy`) `AdSetting`, a switch of their own. Turning ads
+  off drops their first-party cookies and reloads every open tab they run in
+  (also a page the Back button revives), because a running ad script can't be
+  removed. Answering moves focus to the footer, never to a link: Words leaves
+  Enter to a focused link. A tap within 500 ms of one elsewhere, however far, is
+  no answer (a double tap on a grid's match list could land on it).
 - Ads run only on the prerendered pages other than `/login` (`canRunAds` in
   `ads.js`; owner's decision, 2026-12-29), so never on the pools or an unknown
   address. Google's script also reads `document.referrer`, so a page opened from
-  one of those has none either, nor does one still holding sign-in's `?code=` or
-  a `#access_token`.
-  The choice made there is remembered. Google's own consent message for the EEA,
-  UK and Switzerland is set in the AdSense dashboard.
+  one of those has none either, nor does one still holding what sign-in came back
+  with (`hasAuthParams` in `analytics.js`: a code or an error, and after the #
+  a token too), nor one whose referrer can't be parsed. Google's own consent
+  message for the EEA, UK and Switzerland is set in the AdSense dashboard.
 - `Privacy.jsx` says what the site really collects, in English and French
   (`Privacy.test.jsx` holds the two in step). A new service, cookie or stored
   field changes both languages and the date. Law 25 needs the title and contact
