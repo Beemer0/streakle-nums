@@ -113,6 +113,7 @@ export default function App() {
       Rearrange numbers so every <b>row</b> and <b>column</b> contains <b>1–7</b> once each.<br/><br/>
       <b>Tap</b> a cell to select then tap another to swap — or <b>drag</b> a tile directly onto another. 🟢 Green = correct position.<br/><br/>
       Circles show the <b>sum</b> of the 4 surrounding numbers — use them as clues!<br/><br/>
+      More than one arrangement can fit every row, column and circle, but only <b>one hidden arrangement</b> solves the board: green tiles are where it has them.<br/><br/>
       You start with {puzzle.budget} swaps{budgetSource}. Going over counts against you — but you can always finish!<br/>
       <span style={{ color: 'var(--muted)' }}>Keyboard: arrow keys move, Enter selects and swaps, Esc clears the selection.</span>
     </>

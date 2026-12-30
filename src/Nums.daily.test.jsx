@@ -569,6 +569,11 @@ describe('Nums swap budget', () => {
     expect(await howTo()).toContain(FIXED)
   })
 
+  it('says that only one arrangement solves the board, whatever else fits', async () => {
+    await mount()
+    expect(await howTo()).toContain('More than one arrangement can fit every row, column and circle, but only one hidden arrangement solves the board: green tiles are where it has them.')
+  })
+
   it('is PAR + 5 on the first new day: a perfect game leaves five stars', async () => {
     at(NUMS_CUTOVER)
     await mount()
