@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 describe('the ad question', () => {
-  it('names itself, explains the cookies and offers both answers, in every page\'s footer', async () => {
+  it('names itself, explains the cookies and offers both answers, in a game\'s footer', async () => {
     await render(<ShellFooter />)
     expect(host.querySelector('footer').contains(ask())).toBe(true)
     expect(document.getElementById(ask().getAttribute('aria-labelledby')).textContent).toBe('Can we show Google ads?')

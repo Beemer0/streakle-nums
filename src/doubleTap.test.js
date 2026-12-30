@@ -43,6 +43,14 @@ describe('isSecondTap', () => {
       expect(isSecondTap(at(100, 300), 1000, typing)).toBe(true)
       expect(isSecondTap(at(100, 480), 1000, typing)).toBe(false)
     })
+
+    it('follows it sideways too, on a zoomed page', () => {
+      vi.stubGlobal('visualViewport', { offsetLeft: 90, offsetTop: 0 })
+      const zoomed = spotOf(at(190, 200))
+      vi.stubGlobal('visualViewport', { offsetLeft: 0, offsetTop: 0 })
+      expect(isSecondTap(at(100, 200), 1000, zoomed)).toBe(true)
+      expect(isSecondTap(at(190, 200), 1000, zoomed)).toBe(false)
+    })
   })
 
   it('is true anywhere on the page when no spot is given', () => {
