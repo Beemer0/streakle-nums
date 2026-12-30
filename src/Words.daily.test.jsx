@@ -548,6 +548,18 @@ describe('Words: the word list', () => {
     expect(saved().guesses).toEqual(MISSES.slice(0, 2))
   })
 
+  it("drops a held guess when another tab's board takes over", async () => {
+    await openPage()
+    await submit(MISSES[0])
+    const theirs = JSON.stringify({ v: 1, date: TODAY, sig: SIG, guesses: [MISSES[1]] })
+    store(theirs)
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await arrives()
+    await tick(2000)
+    expect([0, 1].map(rowText)).toEqual([MISSES[1], ''])
+    expect(localStorage.getItem(KEY)).toBe(theirs)
+  })
+
   it('refuses a held guess that is not in the list, and keeps its letters', async () => {
     await openPage()
     await submit('QZXJV')
@@ -655,5 +667,109 @@ describe('Words: the word list', () => {
     expect(title()).toBe('So close!')
     expect(dialog.contains(document.activeElement)).toBe(true)
     expect(live()).toContain(`The word was ${ANSWER}.`)
+  })
+})
+
+// Two tabs on today's board share its one slot, and the one played last holds
+// the day: the other must show that board, never write its own back.
+describe('Words: a tab another tab has played past', () => {
+  // What the other tab leaves in the slot.
+  const otherTab = (guesses) => {
+    const raw = JSON.stringify({ v: 1, date: TODAY, sig: SIG, guesses })
+    store(raw)
+    return raw
+  }
+  const lookAgain = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  const spoken = () => host.querySelector('.sr-only[aria-live]').textContent
+
+  it.each([
+    ['a miss', MISSES[2]],
+    ['the answer', ANSWER],
+  ])("shows the other tab's board instead of playing %s over it", async (_, word) => {
+    await mount()
+    await typeWord(MISSES[3])
+    const theirs = otherTab([MISSES[3], MISSES[0], MISSES[1]])
+    await typeWord(word)
+    expect([0, 1, 2, 3].map(rowText)).toEqual([MISSES[3], MISSES[0], MISSES[1], ''])
+    expect(spoken()).toContain('Updated from your other tab')
+    expect(localStorage.getItem(KEY)).toBe(theirs)
+    expect(saveResult).not.toHaveBeenCalled()
+
+    // From there it plays on as usual.
+    await typeWord(ANSWER)
+    expect(title()).toBe('🎉 Got it in 4!')
+    expect(saved().guesses).toEqual([MISSES[3], MISSES[0], MISSES[1], ANSWER])
+    expect(saveResult).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['won', [MISSES[0], ANSWER], '🎉 Got it in 2!'],
+    ['lost', MISSES.slice(0, 6), 'So close!'],
+  ])('never reopens a day the other tab %s, nor saves it again', async (_, guesses, outcome) => {
+    await mount()
+    const theirs = otherTab(guesses)
+    await typeWord(ANSWER)
+    expect(title()).toBe(outcome)
+    expect(document.activeElement).toBe(host.querySelector('section.rc'))
+    expect(spoken()).toContain('Updated from your other tab')
+    await typeWord(MISSES[7])
+    await tick(5000)
+    expect(localStorage.getItem(KEY)).toBe(theirs)
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it("shows the other tab's board as soon as it is looked at again", async () => {
+    await mount()
+    for (const key of 'CRA') await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
+    otherTab([MISSES[0]])
+    await lookAgain()
+    expect([0, 1].map(rowText)).toEqual([MISSES[0], ''])
+  })
+
+  it('shows it just as a reload would, its colours and keys too, also on a page the Back button brings back', async () => {
+    await mount()
+    await typeWord(MISSES[3])
+    otherTab([MISSES[3], MISSES[0], MISSES[1]])
+    await act(async () => { window.dispatchEvent(new Event('pageshow')) })
+    await tick(2000)
+    const shown = { board: board(), keyboard: keyboard() }
+    await reload()
+    expect(shown).toEqual({ board: board(), keyboard: keyboard() })
+  })
+
+  it('lets a guess of its own finish turning over first', async () => {
+    await mount()
+    await submit(MISSES[0])
+    await tick(300)
+    const theirs = otherTab([MISSES[0], MISSES[1]])
+    await lookAgain()
+    await tick(2000)
+    expect([0, 1].map(rowText)).toEqual([MISSES[0], ''])
+    await typeWord(MISSES[2])
+    expect([0, 1, 2].map(rowText)).toEqual([MISSES[0], MISSES[1], ''])
+    expect(localStorage.getItem(KEY)).toBe(theirs)
+  })
+
+  it('leaves a replay of the very day the slot holds alone', async () => {
+    vi.setSystemTime(new Date(2026, 9, 20, 23, 58))
+    await mount()
+    await typeWord(MISSES[0])
+    vi.setSystemTime(new Date(2026, 9, 21, 0, 5))
+    await pickArchiveDay(TODAY)
+    await pickArchiveDay(YESTERDAY)
+    expect(saved().date).toBe(YESTERDAY)
+    await lookAgain()
+    expect(rowText(0)).toBe('')
+  })
+
+  it('leaves an Archive replay alone', async () => {
+    await mount()
+    await pickArchiveDay(PAST)
+    const theirs = otherTab([MISSES[0], ANSWER])
+    await lookAgain()
+    await typeWord(MISSES[1])
+    expect([0, 1].map(rowText)).toEqual([MISSES[1], ''])
+    expect(ended()).toBe(false)
+    expect(localStorage.getItem(KEY)).toBe(theirs)
   })
 })

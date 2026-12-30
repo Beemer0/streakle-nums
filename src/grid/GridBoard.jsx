@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import ResultCard from '../ResultCard'
 import { saveResult } from '../saveResult'
+import { TAKEN_OVER } from '../checkpointSlot'
 import { useAnnouncer } from '../useAnnouncer'
+import { useOtherTab } from '../useOtherTab'
 import Confetti from './Confetti'
 import GridCells from './GridCells'
 import SearchPanel from './SearchPanel'
@@ -13,6 +15,7 @@ import { guessText, refusedText, shareText } from './wording.js'
 
 const SHAKE_MS = 500
 const FEW_GUESSES = 3
+const NOTE_MS = 1800
 
 function ScoreLine({ board, isTight }) {
   const { won, gameOver, guessesLeft, totalScore } = board
@@ -22,6 +25,18 @@ function ScoreLine({ board, isTight }) {
       <div style={{ color: 'var(--gold)', fontWeight: 700 }}>Score: {totalScore}</div>
       <div style={{ color: guessesLeft <= FEW_GUESSES ? 'var(--danger)' : 'var(--gold)', fontWeight: 700 }}>{status}</div>
     </div>
+  )
+}
+
+// A short word over the page, for the eye (it is announced too). It sits over
+// the header's How to play and Archive, so taps go through it.
+function Note({ children }) {
+  return (
+    <div className="grid-note" aria-hidden="true" style={{
+      position: 'fixed', top: 80, left: '50%', transform: 'translateX(-50%)', zIndex: 60, pointerEvents: 'none',
+      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 20px',
+      fontSize: 14, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap',
+    }}>{children}</div>
   )
 }
 
@@ -43,6 +58,7 @@ export default function GridBoard({ game, seedDate, isToday }) {
   const [activeCell, setActiveCell] = useState(null)
   const [shakeKey, setShakeKey] = useState(null)
   const [isCelebrating, setIsCelebrating] = useState(false)
+  const [note, setNote] = useState(null)
   const gridRef = useRef(null)
   const inputRef = useRef(null)
   const resultRef = useRef(null)
@@ -60,6 +76,12 @@ export default function GridBoard({ game, seedDate, isToday }) {
     return () => clearTimeout(timer)
   }, [shakeKey])
 
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(null), NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [note])
+
   const headersOf = (row, col) => [game.labelOf(puzzle.rows[row]), game.labelOf(puzzle.cols[col])]
   const cellEl = (key) => gridRef.current?.querySelector(`[data-cell="${key}"]`)
 
@@ -75,6 +97,31 @@ export default function GridBoard({ game, seedDate, isToday }) {
     search.clear()
   }
 
+  const { tookOver, noteWrite } = useOtherTab({
+    slot: game.checkpointKey,
+    isToday,
+    isInPlay: () => !isEnded,
+    read: () => readCheckpoint(game, seedDate, puzzle),
+    show: (theirs) => {
+      // Focus in the search, which closes, or on a cell the other tab filled
+      // goes on to the open cell or the next one; anywhere else it stays.
+      const focused = document.activeElement
+      const key = focused?.closest('[data-cell]')?.dataset.cell
+        ?? (activeCell && document.getElementById(panelId)?.contains(focused) ? cellKey(...activeCell) : null)
+      if (theirs.won || theirs.gameOver) {
+        if (!focused?.closest('[role="dialog"]')) focusAfterRender(() => resultRef.current)
+      } else if (key) {
+        focusAfterRender(() => cellEl(theirs.cells[key] ? nextEmpty(key, theirs.cells) : key))
+      }
+      setBoard(theirs)
+      setActiveCell(null)
+      setShakeKey(null)
+      search.clear()
+      setNote(TAKEN_OVER)
+      announce(TAKEN_OVER)
+    },
+  })
+
   // Saves the result, if the guess ended the board, then the checkpoint:
   // saveResult queues the result on disk synchronously, so a day can't be
   // recorded as finished and then lost.
@@ -84,11 +131,12 @@ export default function GridBoard({ game, seedDate, isToday }) {
       saveResult({ game: game.key, puzzleDate: seedDate, completed: next.won, score: next.totalScore })
     }
     writeCheckpoint(game, seedDate, next)
+    noteWrite()
   }
 
   const submit = () => {
     const player = search.pick
-    if (!activeCell || !player) return
+    if (!activeCell || !player || tookOver()) return
     search.clear()
     // Never offered (see useAnswerSearch); should a placed player get here
     // anyway, he costs no guess: with nine guesses for nine cells, that would
@@ -120,6 +168,7 @@ export default function GridBoard({ game, seedDate, isToday }) {
   return (
     <>
       {liveRegion}
+      {note && <Note>{note}</Note>}
       {isCelebrating && <Confetti {...game.confetti} />}
       {game.Legend && <game.Legend />}
       <ScoreLine board={board} isTight={Boolean(game.Legend)} />

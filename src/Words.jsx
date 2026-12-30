@@ -9,7 +9,8 @@ import { useStreak } from './useStreak';
 import { useBoardDate } from './useBoardDate';
 import { evaluate } from './evaluate';
 import { useSeo, PAGE_SEO } from './seo';
-import { slotHoldsLaterDay } from './checkpointSlot';
+import { slotHoldsLaterDay, TAKEN_OVER } from './checkpointSlot';
+import { useOtherTab } from './useOtherTab';
 import { useAnnouncer } from './useAnnouncer';
 import { WORDS } from './words/bank';
 import { getDailyWord } from './words/schedule';
@@ -289,8 +290,34 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
     showMsg(why);
   }, [current, showMsg]);
 
+  const { tookOver, noteWrite } = useOtherTab({
+    slot: CHECKPOINT_KEY,
+    isToday,
+    isInPlay: () => !decidedRef.current && !revealingRef.current,
+    read: () => {
+      const list = readCheckpoint(seedDate, daily.word);
+      return list && boardFrom(list, daily.word);
+    },
+    show: (theirs) => {
+      heldRef.current = null;
+      decidedRef.current = theirs.gameOver;
+      setInput('');
+      setGuesses(theirs.guesses);
+      setCurrent(theirs.current);
+      setTileStates(theirs.tileStates);
+      setKeyStates(theirs.keyStates);
+      setWon(theirs.won);
+      setGameOver(theirs.gameOver);
+      setShowFact(theirs.gameOver);
+      // At the end focus moves to the result, so it is said after that.
+      if (theirs.gameOver) afterFocusRef.current = TAKEN_OVER;
+      showMsg(TAKEN_OVER, 1800, theirs.gameOver ? null : TAKEN_OVER);
+    },
+  });
+
   // Spends a guess on the typed word, already known to be a valid one.
   const playGuess = useCallback(() => {
+    if (tookOver()) return;
     const result = evaluate(input, daily.word);
     revealingRef.current = true;
     setMessage(null); // whatever held the guess up is over
@@ -313,6 +340,7 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
       if (isWin) saveResult({ game: 'words', puzzleDate: seedDate, completed: true });
       else if (isLast) saveResult({ game: 'words', puzzleDate: seedDate, completed: false });
       writeCheckpoint(seedDate, daily.word, [...guesses.slice(0,rowIdx), submittedInput]);
+      noteWrite();
     }
 
     result.forEach((st,colIdx)=>{
@@ -344,7 +372,7 @@ function WordsBoard({ seedDate, isToday, hc, palette, keysBlocked }) {
         setCurrent(c=>c+1);
       }
     }, totalDelay);
-  }, [input, current, guesses, daily.word, isToday, seedDate, announce, showMsg]);
+  }, [input, current, guesses, daily.word, isToday, seedDate, announce, showMsg, tookOver, noteWrite]);
 
   // A guess made before the word list is in waits for it, unspent, with its
   // letters in the row. Until then only Backspace changes the row, and that

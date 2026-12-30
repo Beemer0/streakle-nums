@@ -8,7 +8,8 @@ import { useStreak } from './useStreak';
 import { useBoardDate } from './useBoardDate';
 import { clickableProps } from './a11y';
 import { useSeo, PAGE_SEO } from './seo';
-import { slotHoldsLaterDay } from './checkpointSlot';
+import { slotHoldsLaterDay, TAKEN_OVER } from './checkpointSlot';
+import { useOtherTab } from './useOtherTab';
 import { getDailyPuzzle } from './link/schedule';
 import { dealWords } from './link/deal';
 import { useAnnouncer } from './useAnnouncer';
@@ -128,12 +129,13 @@ const livesLeftText = (n) => n === 0 ? 'no lives left' : `${n} ${n === 1 ? 'life
 // focus change, but queue one that arrives once the focus speech has begun.
 const ANNOUNCE_AFTER_FOCUS_MS = 200;
 
-// Focus the player can no longer use: on <body>, or on a control that was
-// removed or disabled. Anywhere else (a header button, the open Archive) the
-// player put it there, so it stays.
+// Focus the player can no longer use: on <body>, on a control that was
+// removed or disabled, or on a word the end of the game made plain text.
+// Anywhere else (a header button, the open Archive) the player put it there,
+// so it stays.
 function focusDropped() {
   const el = document.activeElement;
-  return !el || el === document.body || !el.isConnected || el.disabled;
+  return !el || el === document.body || !el.isConnected || el.disabled || el.matches('div:not([tabindex])');
 }
 
 // A wrong four as it is remembered: its words, sorted, so the same four in any
@@ -305,7 +307,8 @@ function LinkBoard({ seedDate, isToday }) {
   const solvedRef2 = useRef([]);
   const resultRef = useRef(null);
   const refocusBoard = useRef(false);
-  // A found group's message, said a beat after its focus move (effect below).
+  // A found group's message ({ text }, so the same words twice are still two),
+  // said a beat after its focus move (effect below).
   const [landedNote, setLandedNote] = useState(null);
   const [announceNow, liveRegion] = useAnnouncer();
   // Every message replaces a found group's that is still waiting.
@@ -342,7 +345,7 @@ function LinkBoard({ seedDate, isToday }) {
   // Say which group landed a beat after the effects above moved focus.
   useEffect(() => {
     if (!landedNote) return;
-    const id = setTimeout(() => announceNow(landedNote), ANNOUNCE_AFTER_FOCUS_MS);
+    const id = setTimeout(() => announceNow(landedNote.text), ANNOUNCE_AFTER_FOCUS_MS);
     return () => clearTimeout(id);
   }, [landedNote, announceNow]);
 
@@ -369,9 +372,9 @@ function LinkBoard({ seedDate, isToday }) {
   // or to the result card at the end), say which group, and what's left.
   const groupLanded = (cat, nextSolved) => {
     const left = puzzle.categories.length - nextSolved.length;
-    setLandedNote(left === 0
+    setLandedNote({ text: left === 0
       ? `Solved: ${cat.label}. Puzzle complete!`
-      : `Solved: ${cat.label}. ${left} ${left === 1 ? 'group' : 'groups'} left.`);
+      : `Solved: ${cat.label}. ${left} ${left === 1 ? 'group' : 'groups'} left.` });
     refocusBoard.current = left > 0;
   };
 
@@ -395,10 +398,37 @@ function LinkBoard({ seedDate, isToday }) {
   // Records a guess on today's board. Called after that guess's saveResult,
   // which queues the result on disk synchronously (before its first await),
   // so the result is queued before the checkpoint records the finish.
-  const checkpoint = (next) => { if (isToday) writeCheckpoint(seedDate, puzzle, next); };
+  const checkpoint = (next) => {
+    if (!isToday) return;
+    writeCheckpoint(seedDate, puzzle, next);
+    noteWrite();
+  };
+
+  const { tookOver, noteWrite } = useOtherTab({
+    slot: CHECKPOINT_KEY,
+    isToday,
+    isInPlay: () => !inert,
+    read: () => readCheckpoint(seedDate, puzzle),
+    show: (theirs) => {
+      const isOver = theirs.lives === 0 || theirs.solved.length === puzzle.categories.length;
+      setSolved(theirs.solved);
+      setLives(theirs.lives);
+      setGuessHistory(theirs.guessHistory);
+      wrongGuesses.current = theirs.wrong;
+      setWon(isOver && theirs.lives > 0);
+      setGameOver(theirs.lives === 0);
+      setSelected([]);
+      setOneAway(false);
+      showMsg(TAKEN_OVER);
+      // Said after focus moves, as when a group lands: Submit is off again,
+      // and the tile that had focus may be gone.
+      setLandedNote({ text: TAKEN_OVER });
+      refocusBoard.current = !isOver;
+    },
+  });
 
   const handleSubmit = () => {
-    if (selected.length !== 4 || inert) return;
+    if (selected.length !== 4 || inert || tookOver()) return;
 
     const catIdx = puzzle.categories.findIndex((c, i) =>
       !solvedRef2.current.includes(i) && selected.every(w => c.words.includes(w))

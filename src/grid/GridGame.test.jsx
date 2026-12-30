@@ -8,7 +8,8 @@ import { AuthContext } from '../AuthContext'
 // What the three grid games share on their one page, beyond what
 // grid.a11y.test.jsx and each game's daily tests pin: the timers it cleans
 // up, the board it starts for another day, and each game's own wording.
-vi.mock('../saveResult', () => ({ saveResult: vi.fn() }))
+const { saveResult } = vi.hoisted(() => ({ saveResult: vi.fn() }))
+vi.mock('../saveResult', () => ({ saveResult }))
 vi.mock('../supabase', () => {
   const query = () => {
     const q = { select: () => q, eq: () => q, order: () => q, range: () => q, then: (res, rej) => Promise.resolve({ data: [], error: null }).then(res, rej) }
@@ -213,6 +214,85 @@ for (const g of GAMES) {
       } finally {
         vi.stubGlobal('navigator', window.navigator)
       }
+    })
+// Two tabs on today's board share its one slot, and the one played last
+    // holds the day: the other must show that board, never write its own back.
+    describe('in a tab another tab has played past', () => {
+      const KEY = `streakle-${g.key}`
+      const stored = () => JSON.parse(store.get(KEY))
+      const otherTab = (cells, left) => {
+        const cp = { v: 1, date: TODAY, cells, left }
+        store.set(KEY, JSON.stringify(cp))
+        return cp
+      }
+      const lookAgain = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+      const note = () => host.querySelector('.grid-note')?.textContent
+      const SOL = solution()
+      beforeEach(() => { saveResult.mockClear() })
+
+      it.each([
+        ['a right answer', '1-1', () => SOL['1-1']],
+        ['a miss', '1-1', () => missFor('1-1')],
+        ['an answer for a cell it filled', '0-0', () => missFor('0-0')],
+      ])("shows the other tab's board instead of playing %s over it", async (_, key, name) => {
+        await mount(g.Game)
+        const theirs = otherTab({ '0-0': SOL['0-0'] }, 7)
+        await guess(key, name())
+        expect(stored()).toEqual(theirs)
+        expect(host.textContent).toContain('7 guesses left')
+        expect(cellEl('0-0').textContent).toContain(SOL['0-0'])
+        expect(cellEl('1-1').textContent).toBe('?')
+        expect(input()).toBeNull()
+        expect(note()).toBe('Updated from your other tab')
+        expect(spoken()).toContain('Updated from your other tab')
+        // The search went with the old board: on to its cell, or the next one open.
+        expect(document.activeElement).toBe(cellEl(key === '0-0' ? '0-1' : key))
+        await tick(5000)
+        expect(note()).toBeUndefined()
+
+        // From there it plays on as usual, from an empty search.
+        await click(cellEl('1-1'))
+        expect(input().value).toBe('')
+        await click(cellEl('1-1'))
+        await guess('1-1', SOL['1-1'])
+        expect(stored()).toEqual({ ...theirs, cells: { '0-0': SOL['0-0'], '1-1': SOL['1-1'] }, left: 6 })
+      })
+
+      it.each([
+        ['won', SOL, g.won],
+        ['lost', {}, g.lost],
+      ])('never reopens a day the other tab %s, nor saves it again', async (_, cells, outcome) => {
+        await mount(g.Game)
+        const theirs = otherTab(cells, 0)
+        await guess('0-0', SOL['0-0'])
+        await tick(5000)
+        expect(host.querySelector('.rc-title').textContent).toBe(outcome)
+        expect(document.activeElement).toBe(host.querySelector('section.rc'))
+        expect(falling()).toHaveLength(0)
+        expect(stored()).toEqual(theirs)
+        expect(saveResult).not.toHaveBeenCalled()
+      })
+
+      it("shows the other tab's board as soon as it is looked at again, leaving focus where the player put it", async () => {
+        await mount(g.Game)
+        otherTab({ '0-0': SOL['0-0'] }, 8)
+        const howTo = host.querySelector('button[aria-label="How to play"]')
+        await act(async () => { howTo.focus() })
+        await lookAgain()
+        expect(cellEl('0-0').textContent).toContain(SOL['0-0'])
+        expect(document.activeElement).toBe(howTo)
+      })
+
+      it('never takes focus out of the open Archive', async () => {
+        await mount(g.Game)
+        await click(cellEl('0-0'))
+        await click(host.querySelector('button[aria-label="Archive"]'))
+        await tick(0)
+        otherTab(SOL, 0)
+        await lookAgain()
+        expect(host.querySelector('.rc-title').textContent).toBe(g.won)
+        expect(document.activeElement.closest('[role="dialog"]')).not.toBeNull()
+      })
     })
   })
 }

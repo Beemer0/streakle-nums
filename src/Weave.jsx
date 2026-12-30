@@ -12,7 +12,8 @@ import {
   generatePuzzle, colours, swap, isActive, shareGrid,
 } from './weave/engine'
 import { GOLD, INK } from './theme'
-import { slotHoldsLaterDay } from './checkpointSlot'
+import { slotHoldsLaterDay, TAKEN_OVER } from './checkpointSlot'
+import { useOtherTab } from './useOtherTab'
 
 const WIN = 'var(--success)', RED = 'var(--danger)'
 // Keyed by the engine's colour names (GREEN/YELLOW/GREY). Light tiles take
@@ -245,10 +246,11 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
 
   const pushTimeout = (fn, ms) => { timeouts.current.push(setTimeout(fn, ms)) }
   const announce = (text) => setLive(l => ({ n: l.n + 1, text }))
-  const showToast = (msg) => {
+  const showToast = (msg, sayAfterMs = 0) => {
     const id = ++toastId.current
     setToast({ id, msg })
-    announce(msg)
+    if (sayAfterMs) pushTimeout(() => announce(msg), sayAfterMs)
+    else announce(msg)
     pushTimeout(() => setToast(t => (t?.id === id ? null : t)), 1800)
   }
   const spawnConfetti = () => {
@@ -277,7 +279,21 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     }
   }
 
+  const { tookOver, noteWrite } = useOtherTab({
+    slot: CHECKPOINT_KEY,
+    isToday,
+    isInPlay: () => playing,
+    read: () => readCheckpoint(seedDate, solution),
+    show: (theirs) => {
+      endDrag()
+      setSel(null)
+      setG(theirs)
+      showToast(TAKEN_OVER, theirs.phase === 'playing' ? 0 : ANNOUNCE_AFTER_FOCUS_MS)
+    },
+  })
+
   const commit = (a, b, drop = null) => {
+    if (tookOver()) return
     setSel(null)
     if (board[a] === board[b]) { showToast('Same letter — no swap used'); return }
     const nb = swap(board, a, b)
@@ -288,7 +304,10 @@ function WeaveBoard({ seedDate, isToday, palette, hc }) {
     // finish() saves first: the result is queued on disk before the
     // checkpoint records the finish.
     if (over) finish(next)
-    if (isToday) writeCheckpoint(seedDate, next)
+    if (isToday) {
+      writeCheckpoint(seedDate, next)
+      noteWrite()
+    }
     if (over) return
     const after = colours(nb, solution)
     announce(`Swapped. ${capital(cellName(a))} is ${nb[a]}, ${COLOUR_DESC[after[a]]}; ${cellName(b)} is ${nb[b]}, ${COLOUR_DESC[after[b]]}. ${plural(next.left, 'swap')} left.`)

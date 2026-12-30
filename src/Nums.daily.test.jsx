@@ -648,3 +648,75 @@ describe('Nums swap budget', () => {
     expect(host.textContent).toContain(`${PAR + 5} swaps remaining`)
   })
 })
+
+// Two tabs on today's board share its one slot, and the one played last holds
+// the day: the other must show that board, never write its own back.
+describe('Nums: a tab another tab has played past', () => {
+  // The board after the first `n` swaps of the plan, as the other tab leaves it.
+  const otherTab = (n) => {
+    const cp = { v: 1, date: TODAY, board: PLAN.slice(0, n).reduce(applySwap, PZ.sc), swaps: PZ.budget - n }
+    localStorage.setItem(KEY, JSON.stringify(cp))
+    return cp
+  }
+  const lookAgain = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  const note = () => host.querySelector('.nm-toast')?.textContent
+
+  it("shows the other tab's board instead of playing a swap over it", async () => {
+    await mount()
+    const theirs = otherTab(3)
+    await swap(PLAN[0])
+    expect(boardNow()).toEqual(theirs.board)
+    expect(host.textContent).toContain(`${theirs.swaps} swaps remaining`)
+    expect(note()).toBe('Updated from your other tab')
+    expect(stored()).toEqual(theirs)
+
+    // From there it plays on as usual.
+    await swap(PLAN[3])
+    expect(stored()).toEqual({ ...theirs, board: applySwap(theirs.board, PLAN[3]), swaps: theirs.swaps - 1 })
+  })
+
+  it('never reopens a day the other tab solved, nor saves it again', async () => {
+    await mount()
+    for (const m of PLAN.slice(0, -1)) await swap(m)
+    const theirs = { ...otherTab(PLAN.length), swaps: 0 }
+    localStorage.setItem(KEY, JSON.stringify(theirs))
+    await swap(PLAN.at(-1))
+    await tick(5000)
+    expect(ended()).toBe(true)
+    expect(document.activeElement).toBe(host.querySelector('section.rc'))
+    expect(stored()).toEqual(theirs)
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it("shows the other tab's board as soon as it is looked at again, with nothing selected", async () => {
+    await mount()
+    await click(tileAt(...PLAN[0][0]))
+    const theirs = otherTab(2)
+    await lookAgain()
+    expect(boardNow()).toEqual(theirs.board)
+    expect(host.querySelector('[aria-selected="true"]')).toBeNull()
+  })
+
+  it('lets a swap of its own land first', async () => {
+    await mount()
+    await click(tileAt(...PLAN[0][0]))
+    await click(tileAt(...PLAN[0][1]))
+    const theirs = otherTab(2)
+    await lookAgain()
+    await tick(400)
+    expect(boardNow()).toEqual(applySwap(PZ.sc, PLAN[0]))
+    await swap(PLAN[2])
+    expect(boardNow()).toEqual(theirs.board)
+    expect(stored()).toEqual(theirs)
+  })
+
+  it('never takes focus out of the open Archive', async () => {
+    await mount()
+    await click(host.querySelector('button[aria-label="Archive"]'))
+    await tick(0)
+    otherTab(PLAN.length)
+    await lookAgain()
+    expect(ended()).toBe(true)
+    expect(document.activeElement.closest('[role="dialog"]')).not.toBeNull()
+  })
+})

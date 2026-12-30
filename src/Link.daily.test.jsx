@@ -572,3 +572,91 @@ describe('Link checkpoint validation', () => {
     expect(saveResult).toHaveBeenCalledWith(WIN)
   })
 })
+
+// Two tabs on today's board share its one slot, and the one played last holds
+// the day: the other must show that board, never write its own back.
+describe('Link: a tab another tab has played past', () => {
+  const p = linkFor(TODAY)
+  const wrongFour = [0, 1, 2, 3].map(i => p.categories[i].words[0])
+  // What the other tab leaves in the slot.
+  const otherTab = (progress) => {
+    const cp = { v: 1, date: TODAY, sig: sigOf(p), wrong: [], ...progress }
+    store(cp)
+    return cp
+  }
+  const lookAgain = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  const spoken = () => host.querySelector('.sr-only[aria-live]').textContent
+
+  it.each([
+    ['a right four', p.categories[0].words],
+    ['a wrong four', wrongFour],
+  ])("shows the other tab's board instead of playing %s over it", async (_, words) => {
+    await mount()
+    const theirs = otherTab({ solved: [1], lives: 3, history: [false, true], wrong: [keyOf(wrongFour)] })
+    await select(words)
+    await tick(1000)
+    expect(stored()).toEqual(theirs)
+    expect(tiles()).toHaveLength(12)
+    expect(livesLeft()).toBe(3)
+    expect(host.textContent).toContain(p.categories[1].label)
+    expect(spoken()).toContain('Updated from your other tab')
+    // Submit is off with no word selected, so focus moves to the board.
+    expect(document.activeElement).toBe(tiles()[0])
+
+    // From there it plays on as usual: the other tab's wrong four is free here too.
+    const again = p.categories.map(c => c.words[0]).filter(w => tile(w))
+    expect(again).toHaveLength(3)
+    await solveGroup(p.categories[0])
+    expect(stored()).toMatchObject({ solved: [1, 0], lives: 3, history: [false, true, true], wrong: [keyOf(wrongFour)] })
+  })
+
+  it.each([
+    ['solved', { solved: [0, 1, 2, 3], lives: 4, history: [true, true, true, true] }, '🎉 Solved!'],
+    ['lost', { solved: [2], lives: 0, history: [true, false, false, false, false] }, 'Game over!'],
+  ])('never reopens a day the other tab %s, nor saves it again', async (_, progress, outcome) => {
+    await mount()
+    for (const i of [0, 1, 2]) await solveGroup(p.categories[i])
+    const theirs = otherTab(progress)
+    await solveGroup(p.categories[3])
+    await tick(5000)
+    expect(title()).toBe(outcome)
+    expect(document.activeElement).toBe(host.querySelector('section.rc'))
+    expect(stored()).toEqual(theirs)
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it("shows the other tab's board as soon as it is looked at again, dropping the hand", async () => {
+    await mount()
+    await click(tile(p.categories[0].words[0]))
+    otherTab({ solved: [0], lives: 4, history: [true] })
+    await lookAgain()
+    expect(tiles()).toHaveLength(12)
+    expect(tiles().some(el => el.getAttribute('aria-pressed') === 'true')).toBe(false)
+  })
+
+  it('says so every time, also twice in a row', async () => {
+    await mount()
+    const heard = []
+    for (const solved of [[0], [0, 1], [0, 1, 2, 3]]) {
+      otherTab({ solved, lives: 4, history: solved.map(() => true) })
+      await lookAgain()
+      await tick(3000)
+      heard.push(spoken())
+    }
+    for (const text of heard) expect(text).toContain('Updated from your other tab')
+    expect(heard[1]).not.toBe(heard[0]) // a changed text is what gets read
+    expect(heard[2]).not.toBe(heard[1])
+  })
+
+  it('lets a group of its own land first', async () => {
+    await mount()
+    await select(p.categories[0].words)
+    const theirs = otherTab({ solved: [0, 1], lives: 4, history: [true, true] })
+    await lookAgain()
+    await tick(1000)
+    expect(tiles()).toHaveLength(12)
+    await solveGroup(p.categories[2])
+    expect(tiles()).toHaveLength(8)
+    expect(stored()).toEqual(theirs)
+  })
+})

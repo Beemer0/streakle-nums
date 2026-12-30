@@ -518,3 +518,85 @@ describe('Weave touch: scrolling the page from the board (F258)', () => {
     expect(host.textContent).toContain('hold the tile a moment before dragging up or down')
   })
 })
+
+// Two tabs on today's board share its one slot, and the one played last holds
+// the day: the other must show that board, never write its own back.
+describe('Weave: a tab another tab has played past', () => {
+  const KEY = 'streakle-weave'
+  const { solution, start } = generatePuzzle(TODAY)
+  const stored = () => JSON.parse(localStorage.getItem(KEY))
+  const otherTab = (progress) => {
+    const cp = { v: 1, date: TODAY, board: start, left: MAX_SWAPS, ...progress }
+    localStorage.setItem(KEY, JSON.stringify(cp))
+    return cp
+  }
+  const lookAgain = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  const drop = async (a, b) => {
+    captures = []
+    await startDrag(a)
+    await pointer('pointermove', grid(), centre(b))
+    await pointer('pointerup', grid(), { ...centre(b), buttons: 0 })
+  }
+  const taps = async (a, b) => { await click(tile(a)); await click(tile(b)) }
+  // A swap the other tab made, clear of the one tried here.
+  const swapped = (b, i, j) => { const out = [...b]; [out[i], out[j]] = [out[j], out[i]]; return out.join('') }
+
+  it.each([['a drag', drop], ['two taps', taps]])("shows the other tab's board instead of playing %s over it", async (_, play) => {
+    await mount()
+    const [a, b] = pickPair()
+    const [c, d] = pickPair((i, j) => ![a, b].includes(i) && ![a, b].includes(j))
+    const theirs = otherTab({ board: swapped(start, c, d), left: MAX_SWAPS - 1 })
+    await play(a, b)
+    expect(board()).toBe(theirs.board)
+    expect(swapsLeft()).toBe(`${MAX_SWAPS - 1} swaps left`)
+    expect(host.querySelector('.wv-toast').textContent).toBe('Updated from your other tab')
+    expect(host.querySelector('.wv-drag, .wv-sel')).toBeNull()
+    expect(stored()).toEqual(theirs)
+
+    // From there it plays on as usual.
+    await tick(1000)
+    await play(a, b)
+    expect(stored()).toEqual({ ...theirs, board: swapped(theirs.board, a, b), left: MAX_SWAPS - 2 })
+  })
+
+  it.each([
+    ['won', { board: solution, left: 4 }, '🎉 Woven!'],
+    ['lost', { left: 0 }, 'So close!'],
+  ])('never reopens a day the other tab %s, nor saves it again', async (_, progress, outcome) => {
+    await mount()
+    const theirs = otherTab(progress)
+    await taps(...pickPair())
+    // Focus moves to the result: said with it, the note would be cut off.
+    const spoken = () => host.querySelector('[aria-live="polite"]').textContent
+    expect(host.querySelector('.wv-toast').textContent).toBe('Updated from your other tab')
+    expect(spoken()).not.toContain('Updated')
+    await tick(5000)
+    expect(spoken()).toContain('Updated from your other tab')
+    expect(host.querySelector('.rc-title').textContent).toBe(outcome)
+    expect(document.activeElement).toBe(host.querySelector('section.rc'))
+    expect(stored()).toEqual(theirs)
+    expect(saveResult).not.toHaveBeenCalled()
+  })
+
+  it('ends a drag the other board comes in under: no stuck tile, no swap', async () => {
+    await mount()
+    const [a, b] = pickPair()
+    await startDrag(a)
+    const theirs = otherTab({ board: swapped(start, a, b), left: MAX_SWAPS - 1 })
+    await lookAgain()
+    expect(host.querySelector('.wv-drag')).toBeNull()
+    expect(await touchmovePrevented(grid())).toBe(false)
+    await pointer('pointerup', grid(), { ...centre(b), buttons: 0 })
+    expect(board()).toBe(theirs.board)
+    expect(stored()).toEqual(theirs)
+  })
+
+  it("shows the other tab's board as soon as it is looked at again, with nothing selected", async () => {
+    await mount()
+    await click(tile(pickPair()[0]))
+    const theirs = otherTab({ board: swapped(start, ...pickPair()), left: MAX_SWAPS - 1 })
+    await lookAgain()
+    expect(board()).toBe(theirs.board)
+    expect(host.querySelector('.wv-sel')).toBeNull()
+  })
+})

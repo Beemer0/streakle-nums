@@ -8,7 +8,8 @@ import { useStreak } from './useStreak';
 import { useBoardDate } from './useBoardDate';
 import { useAnnouncer } from './useAnnouncer';
 import { useSeo, PAGE_SEO } from './seo';
-import { slotHoldsLaterDay } from './checkpointSlot';
+import { slotHoldsLaterDay, TAKEN_OVER } from './checkpointSlot';
+import { useOtherTab } from './useOtherTab';
 import { NUMS_CUTOVER, SPARE_SWAPS, generatePuzzle, isActive, isSolved, sameTiles, swapTiles } from './nums/engine';
 
 const CHECKPOINT_KEY = 'streakle-nums';
@@ -181,9 +182,10 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
   const isLocked = (r, c) => board[r][c] === solution[r][c];
 
   // A live solve moves focus to the result, so keyboard and screen-reader
-  // users land on Share / Next (not on a reload of a solved board).
+  // users land on Share / Next (not on a reload of a solved board, nor out of
+  // an open dialog: another tab's solve can arrive under the Archive).
   useEffect(() => {
-    if (wasSolved.current === false && solved) resultRef.current?.focus();
+    if (wasSolved.current === false && solved && !document.activeElement?.closest('[role="dialog"]')) resultRef.current?.focus();
     wasSolved.current = solved;
   }, [solved]);
 
@@ -209,6 +211,21 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
     pushTimeout(()=>setConfetti([]),1600);
   };
 
+  const { tookOver, noteWrite } = useOtherTab({
+    slot: CHECKPOINT_KEY,
+    isToday,
+    isInPlay: () => !solved && !swapping,
+    read: () => readCheckpoint(seedDate, puzzle),
+    show: (theirs) => {
+      setBoard(theirs.board);
+      setSwaps(theirs.swaps);
+      setSel(null);
+      setDragging(null);
+      setDragOver(null);
+      showToast(TAKEN_OVER);
+    },
+  });
+
   const tileDesc = (b, r, c) => `${b[r][c]}${b[r][c] === solution[r][c] ? ', correct' : ''}`;
 
   // Saves a swap as it is made, before its flight, so leaving mid-flight
@@ -220,6 +237,7 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
     if (!isToday) return;
     if (isSolved(nb, solution)) saveResult({ game: 'nums', puzzleDate: seedDate, completed: true, swaps_used: budget - newSwaps });
     writeCheckpoint(seedDate, nb, newSwaps);
+    noteWrite();
   };
 
   const landSwap = (r1, c1, r2, c2) => {
@@ -245,7 +263,7 @@ function NumsBoard({ puzzle, seedDate, isToday }) {
   };
 
   const doSwap = (r1, c1, r2, c2) => {
-    if (swapping) return;
+    if (swapping || tookOver()) return;
     setSel(null);
     setDragging(null);
     setDragOver(null);
