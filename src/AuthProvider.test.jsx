@@ -133,6 +133,26 @@ it('holds a page with a stored session until Supabase has read it', async () => 
   expect(host.textContent).toBe('u-1')
 })
 
+// A failing server keeps Supabase trying for about 25 s, and one that never
+// answers for good; the games need neither.
+it('stops holding the page after 5 s, and signs the player in when the session comes', async () => {
+  vi.useFakeTimers()
+  try {
+    let resolve
+    getSession.mockReturnValue(new Promise(r => { resolve = r }))
+    localStorage.setItem(SESSION_KEY, '{}')
+    await mount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(4900) })
+    expect(host.textContent).toBe('loading')
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    expect(host.textContent).toBe('guest')
+    await act(async () => resolve({ data: { session: { user: { id: 'u-1' } } } }))
+    expect(host.textContent).toBe('u-1')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('lets the page render when reading a stored session fails', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   getSession.mockRejectedValue(new Error('lock timeout'))

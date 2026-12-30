@@ -4,11 +4,22 @@ import { AuthContext } from './AuthContext'
 // Already in the entry chunk, with the account menu.
 import { forgetPoolMemberships } from './usePoolMemberships'
 
+// How long a page that may hold a session waits for it. Then it shows itself,
+// signed out until the session comes: the games need no server, and while one
+// is failing Supabase keeps trying for about 25 s before it says so.
+const SESSION_WAIT_MS = 5000
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   // A guest's page renders straight away; one that may hold a session waits
   // for Supabase to read it, so it never flashes the signed-out view.
   const [loading, setLoading] = useState(() => mayHaveSession(globalThis.window))
+
+  useEffect(() => {
+    if (!loading) return
+    const id = setTimeout(() => setLoading(false), SESSION_WAIT_MS)
+    return () => clearTimeout(id)
+  }, [loading])
 
   useEffect(() => {
     let active = true
@@ -32,11 +43,12 @@ export function AuthProvider({ children }) {
         setUser(session?.user ?? null)
         const signedIn = session?.user
         if (!signedIn) return
-        // Deferred: supabase calls made inside this callback can deadlock the
-        // auth lock. Results reference the profile row, which the database
-        // creates along with the account (supabase/core.sql). If the sender
-        // doesn't load (offline, a stale deploy), the results stay in their
-        // outbox and the next auth event tries again.
+        // Deferred: the client waits for this callback, so a supabase call made
+        // inside it can end up waiting on itself. Results reference the profile
+        // row, which the database creates along with the account
+        // (supabase/core.sql). If the sender doesn't load (offline, a stale
+        // deploy), the results stay in their outbox and the next auth event
+        // tries again.
         setTimeout(async () => {
           try {
             const { sendPendingResults } = await import('./saveResult')
