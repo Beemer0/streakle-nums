@@ -112,6 +112,24 @@ describe('Archive streak card (F154)', () => {
   })
 })
 
+// A press on an empty part of a dialog goes to the nearest thing that can hold
+// focus. If the panel can't, that is the page behind it.
+describe('the open Archive, and focus', () => {
+  it('can hold focus itself, and Tab still wraps inside it', async () => {
+    await openArchive()
+    const panel = host.querySelector('[role="dialog"]')
+    const tab = (shiftKey) => act(async () => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })) })
+    await act(async () => { panel.focus() })
+    expect(document.activeElement).toBe(panel)
+    await tab(true)
+    const last = document.activeElement
+    expect(last).not.toBe(panel)
+    expect(panel.contains(last)).toBe(true)
+    await tab(false)
+    expect(document.activeElement).toBe(panel.querySelector('button'))
+  })
+})
+
 describe('Archive when the results read fails (F219)', () => {
   it("says it couldn't load them, instead of a 0 streak and a calendar of unplayed days", async () => {
     db.fail = { message: 'offline' }
